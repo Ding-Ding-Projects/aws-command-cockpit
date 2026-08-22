@@ -1,11 +1,12 @@
 import type { AppSettings, ExecutionResult, HistoryRecord, ProfileRecord, CommandValues, AwsConfigProfile, AwsCredentialsProfile, AwsFileReadResult } from '../shared/types';
 import type { AwsCommandSpec, AwsCommandField } from '../shared/aws-command-schema';
-import { AWS_COMMAND_SPECS } from '../shared/aws-command-schema';
+import { AWS_COMMAND_SPECS, AWS_SERVICE_CATEGORIES } from '../shared/aws-command-schema';
 
-type TabId = 'commands' | 'settings' | 'config' | 'credentials' | 'profiles' | 'history' | 'notifications' | 'authenticator' | 'schedules';
+type TabId = 'dashboard' | 'commands' | 'settings' | 'config' | 'credentials' | 'profiles' | 'history' | 'notifications' | 'authenticator' | 'schedules';
 
-interface PaletteItem { id: string; title: string; detail: string; action: () => void; keywords?: string; }
+interface PaletteItem { id: string; title: string; detail: string; action: () => void; keywords?: string; group?: string; }
 interface NotificationEntry { id: string; timestamp: number; title: string; body: string; dismissed: boolean; }
+interface StatusBarState { profile: string; region: string; connected: boolean; version: string; }
 interface AppearanceOverride { fontFamily?: string; fontSizePx?: number; fontWeight?: number; color?: string; }
 interface LockRecord { id: string; targetSelector: string; method: 'password' | 'totp'; secret?: string; passwordHash?: string; }
 interface TotpEntry { id: string; issuer: string; account: string; secretBase32: string; digits: 6|7|8; periodSeconds: number; algorithm: 'SHA1'|'SHA256'|'SHA512'; }
@@ -18,6 +19,7 @@ declare global {
   interface Window {
     cockpitApi: {
       getSpecs(): Promise<readonly AwsCommandSpec[]>;
+      getRuntimeStatus(): Promise<{ activeProfile: string; region: string; connection: 'connected' | 'offline' | 'unknown'; version: string }>;
       getSettings(): Promise<AppSettings>;
       saveSettings(s: AppSettings): Promise<void>;
       executeCommand(req: { specId: string; values: CommandValues }): Promise<ExecutionResult>;
@@ -40,6 +42,13 @@ let profiles: ProfileRecord[] = [];
 let historyRecords: HistoryRecord[] = [];
 let activeTabId: TabId = 'commands';
 let paletteItems: PaletteItem[] = [];
+let selectedSpecId = localStorage.getItem('cockpit.selectedSpecId') ?? '';
+let statusBarState: StatusBarState = { profile: '', region: '', connected: true, version: '0.1.0' };
+
+const QUICK_LAUNCH_IDS = [
+  'ec2-describe-instances', 'lambda-list-functions', 'dynamodb-scan', 'rds-describe-db-instances',
+  's3-sync', 'cloudwatch-get-metric-data', 'cloudtrail-lookup-events', 'sts-get-caller-identity',
+] as const;
 let notifications: NotificationEntry[] = JSON.parse(localStorage.getItem('cockpit.notifications') ?? '[]');
 let appearanceOverrides: Record<string, AppearanceOverride> = JSON.parse(localStorage.getItem('cockpit.appearance') ?? '{}');
 let locks: LockRecord[] = JSON.parse(localStorage.getItem('cockpit.locks') ?? '[]');
@@ -375,8 +384,22 @@ function buildCredentialsPanel(root:HTMLElement):void {
 function notify(title:string,body:string,persisted=true){
   const item={id:uid(),timestamp:Date.now(),title,body,dismissed:false};
   notifications.unshift(item); if(persisted){persist('notifications',notifications);renderNotifications();}
-  const toast=el('div','toast'); toast.append(el('strong','',title),document.createElement('br'),el('span','',body));
-  $('#toast-layer').appendChild(toast); setTimeout(()=>{toast.remove();item.dismissed=true;persist('notifications',notifications);},8000);
+  const toast=el('section','toast');toast.setAttribute('role','status');
+  toast.dataset.toastId=item.id;
+  const icon=el('span','toast-icon','🔔');icon.setAttribute('aria-hidden','true');
+  const content=el('div','toast-body');
+  content.append(el('h3','toast-title',title),el('p','toast-message',body));
+  const dismiss=el('button','toast-dismiss tonal action');dismiss.type='button';dismiss.textContent=t('Dismiss','關閉');dismiss.setAttribute('aria-label',`${t('Dismiss notification','關閉通知')}: ${title}`);
+  dismiss.onclick=()=>{clearTimeout(timer);removeToast();};
+  const progress=el('progress','toast-progress');progress.max=100;progress.value=0;progress.setAttribute('aria-hidden','true');
+  const removeToast=()=>{toast.remove();if(!item.dismissed){item.dismissed=true;persist('notifications',notifications);renderNotifications();}};
+  let elapsed=0;
+  const timer=setInterval(()=>{
+    elapsed+=100;progress.value=Math.min(100,(elapsed/8000)*100);
+    if(elapsed>=8000){clearInterval(timer);removeToast();}
+  },100);
+  toast.append(icon,content,dismiss,progress);
+  $('#toast-layer').appendChild(toast);
 }
 function renderNotifications(){
   const tab=$('#tab-content .panel[data-tab="notifications"]'); if(!tab)return; tab.innerHTML='';
@@ -390,17 +413,19 @@ function renderNotifications(){
   const exportBtn=el('button','tonal action','Export');
   exportBtn.onclick=()=>downloadJson(notifications,'cockpit-notifications.json');
   controls.append(search,regexToggle,dismissAll,exportBtn);card.append(controls);
-  const list=el('ul');list.style.listStyle='none';
+  const list=el('ul','notification-list');list.style.listStyle='none';
   const query=search.value.trim(); let re:RegExp|null=null;
   const regexInput=regexToggle.querySelector('input');
   if(regexInput?.checked && query){try{re=new RegExp(query,'i');}catch{}}
   for(const n of notifications.filter(n=>n.dismissed).slice(0,100)){
     if(query && !(re?re.test(n.title+n.body):(n.title+n.body).toLowerCase().includes(query.toLowerCase())))continue;
-    const li=el('li');li.append(el('strong','',n.title),' ',new Date(n.timestamp).toLocaleString(),' ',el('span','',n.body));
+    const li=el('li','notification-entry');li.append(el('strong','',n.title),' ',new Date(n.timestamp).toLocaleString(),' ',el('span','',n.body));
     list.appendChild(li);
   }
   search.oninput=()=>renderNotifications(); rt.onchange=()=>renderNotifications();
-  card.appendChild(list);tab.append(card);
+  card.appendChild(list);
+  if(!notifications.some(n=>!n.dismissed))card.appendChild(buildEmptyState('📭','No notifications','You are all caught up. New events will appear here.'));
+  tab.append(card);
 }
 function downloadJson(data:unknown,name:string){
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);
@@ -439,9 +464,9 @@ function attachRegexBuilder(anchor:HTMLElement,sampleGetter:()=>string,onMatches
 /* ---------- Palette ---------- */
 function buildPaletteItems():PaletteItem[]{
   const items:PaletteItem[]=[];
-  const tabs:ReadonlyArray<[TabId,string]>=[['commands','Commands'],['settings','Settings'],['config','Config'],['credentials','Credentials'],['profiles','Profiles'],['history','History'],['notifications','Notification centre'],['authenticator','Authenticator'],['schedules','Scheduled settings']];
-  for(const [id,title] of tabs)items.push({id:`tab-${id}`,title:`Go to ${title}`,detail:'Tab',action:()=>selectTab(id)});
-  for(const spec of specs)items.push({id:`spec-${spec.id}`,title:spec.titleEn,detail:`Command · ${spec.service}`,action:()=>{selectTab('commands');const target=$(`[data-command="${spec.id}"]`);target?.scrollIntoView({block:'start'});target?.focus();}});
+  const tabs:ReadonlyArray<[TabId,string]>=[['dashboard','Dashboard'],['commands','Commands'],['settings','Settings'],['config','Config'],['credentials','Credentials'],['profiles','Profiles'],['history','History'],['notifications','Notification centre'],['authenticator','Authenticator'],['schedules','Scheduled settings']];
+  for(const [id,title] of tabs)items.push({id:`tab-${id}`,title:`Go to ${title}`,detail:'Tab',group:'Navigation',action:()=>selectTab(id)});
+  for(const spec of specs)items.push({id:`spec-${spec.id}`,title:spec.titleEn,detail:`Command · ${spec.service}`,group:spec.category,keywords:`${spec.service} ${spec.category} ${spec.descriptionEn}`,action:()=>openCommandBuilder(spec.id)});
   for(const rule of document.querySelectorAll<HTMLInputElement>('input[id],select[id],textarea[id]'))
     items.push({id:`control-${rule.id}`,title:rule.getAttribute('aria-label')||rule.id,detail:'Control',keywords:rule.id,action:()=>{rule.scrollIntoView({block:'center'});rule.focus();}});
   return items;
@@ -449,15 +474,28 @@ function buildPaletteItems():PaletteItem[]{
 function showPalette(){
   const backdrop=el('div','overlay-backdrop');backdrop.id='palette-backdrop';
   const card=el('div','overlay-card');card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label','Command palette');
+  card.append(el('h2','','Command palette'));
   const input=el('input');input.type='search';input.placeholder='Search commands, settings, tabs…';input.setAttribute('aria-label','Command palette search');
-  attachRegexBuilder(input.parentElement ?? card,()=>'');
+  attachRegexBuilder(card,()=>'');
   const list=el('ul','palette-results');list.setAttribute('role','listbox');
   let filtered=paletteItems;let activeIndex=0;
   const render=()=>{
     const q=input.value.toLowerCase().trim();
     filtered=q?paletteItems.filter(x=>(x.title+' '+x.detail+' '+(x.keywords??'')).toLowerCase().includes(q)):paletteItems;
     list.innerHTML='';activeIndex=Math.min(activeIndex,Math.max(0,filtered.length-1));
-    filtered.forEach((item,i)=>{const li=el('li');li.setAttribute('role','option');if(i===activeIndex)li.classList.add('active');li.append(el('span','',item.title),el('small','',item.detail));li.onclick=()=>choose(item);li.onmouseenter=()=>{activeIndex=i;render();};list.append(li);});
+    if(!filtered.length){list.appendChild(buildEmptyState('🔍','No matches found','Try a shorter search term, or clear the filter to see every destination.'));return;}
+    let currentGroup='';
+    filtered.forEach((item,i)=>{
+      if(item.group && item.group!==currentGroup){
+        currentGroup=item.group;
+        const heading=document.createElement('li');heading.className='palette-group-heading';heading.textContent=currentGroup;heading.setAttribute('aria-hidden','true');
+        list.appendChild(heading);
+      }
+      const li=el('li','palette-result');li.id=`palette-option-${item.id}`;li.setAttribute('role','option');li.tabIndex=-1;if(i===activeIndex)li.classList.add('active'),li.setAttribute('aria-selected','true');else li.removeAttribute('aria-selected');
+      li.append(el('span','palette-title',item.title),el('small','palette-detail',item.detail));
+      li.onclick=()=>choose(item);li.onmouseenter=()=>{activeIndex=i;render();};
+      list.append(li);
+    });
   };
   const choose=(item:PaletteItem)=>{backdrop.remove();item.action();};
   input.addEventListener('keydown',e=>{
@@ -467,7 +505,10 @@ function showPalette(){
     else if(e.key==='Escape')backdrop.remove();
   });
   input.addEventListener('input',render);
-  card.append(input,list);backdrop.appendChild(card);document.body.appendChild(backdrop);input.focus();render();
+  const hints=el('footer','palette-hints');
+  [['↑↓','Navigate'],['Enter','Select'],['Esc','Close']].forEach(([keys,label])=>hints.append(Object.assign(el('kbd','',keys),{dataset:{hint:label}})));
+  hints.append(el('span','sr-only','Up and down navigate. Enter selects. Escape closes.'));
+  card.append(input,list,hints);backdrop.appendChild(card);document.body.appendChild(backdrop);input.focus();render();
 }
 
 /* ---------- Appearance editor ---------- */
@@ -628,44 +669,248 @@ function selectTab(id:TabId){
   activeTabId=id;
   for(const button of document.querySelectorAll<HTMLButtonElement>('.tab-strip button'))button.setAttribute('aria-selected',String(button.dataset.tab===id));
   for(const panel of document.querySelectorAll<HTMLElement>('.panel[data-tab]'))panel.hidden=panel.dataset.tab!==id;
+  if(id==='dashboard')buildDashboardPanel($('#tab-content .panel[data-tab="dashboard"]'));
   if(id==='notifications')renderNotifications();
 }
 
 function renderShell(){
   const root=$('#app-root');root.innerHTML='';
   const strip=el('nav','tab-strip');strip.setAttribute('role','tablist');strip.setAttribute('aria-label','Main tabs');
-  for(const [id,title] of [['commands','Commands'],['settings','Settings'],['config','Config'],['credentials','Credentials'],['profiles','Profiles'],['history','History'],['notifications','Notifications'],['authenticator','Authenticator'],['schedules','Schedules']] as ReadonlyArray<[TabId,string]>){
-    const b=el('button','',t(title,title));b.dataset.tab=id;b.setAttribute('role','tab');b.onclick=()=>selectTab(id);strip.appendChild(b);}
+  for(const [id,title] of [['dashboard','Dashboard'],['commands','Commands'],['settings','Settings'],['config','Config'],['credentials','Credentials'],['profiles','Profiles'],['history','History'],['notifications','Notifications'],['authenticator','Authenticator'],['schedules','Schedules']] as ReadonlyArray<[TabId,string]>){
+    const b=el('button','',t(title,title));b.dataset.tab=id;b.id=`tab-${id}`;b.setAttribute('role','tab');b.setAttribute('aria-controls',`panel-${id}`);b.onclick=()=>selectTab(id);strip.appendChild(b);}
   const content=el('main','content');content.id='tab-content';content.setAttribute('role','tabpanel');
-  for(const id of ['commands','settings','config','credentials','profiles','history','notifications','authenticator','schedules']){
-    const panel=el('section','panel');panel.dataset.tab=id;if(id!==activeTabId)panel.hidden=true;panel.setAttribute('aria-label',id);
+  for(const id of ['dashboard','commands','settings','config','credentials','profiles','history','notifications','authenticator','schedules']){
+    const panel=el('section','panel');panel.dataset.tab=id;panel.id=`panel-${id}`;if(id!==activeTabId)panel.hidden=true;panel.setAttribute('aria-labelledby',`tab-${id}`);
     content.appendChild(panel);
   }
+  const statusBar=el('footer','status-bar');
+  statusBar.append(
+    el('span','status-item status-profile',`${t('Profile','設定檔')}: —`),
+    (()=>{const regionWrap=el('label','status-item region-selector');regionWrap.append(el('span','','Region'),createRegionSelect());return regionWrap;})(),
+    (()=>{const conn=el('span','status-item connection-indicator');conn.dataset.state='connected';conn.append(el('span','connection-dot'),document.createTextNode(t('Connected','已連線')));return conn;})(),
+    el('span','status-item version',`v${statusBarState.version}`),
+  );
   root.append(strip,content);
+  buildDashboardPanel($('#tab-content .panel[data-tab="dashboard"]'));
   buildCommandsPanel($('#tab-content .panel[data-tab="commands"]'));
   buildSettingsPanel($('#tab-content .panel[data-tab="settings"]'));
   buildConfigPanel($('#tab-content .panel[data-tab="config"]'));
   buildCredentialsPanel($('#tab-content .panel[data-tab="credentials"]'));
   buildProfilesPanel($('#tab-content .panel[data-tab="profiles"]'));
   buildHistoryPanel($('#tab-content .panel[data-tab="history"]'));
+  root.appendChild(statusBar);
   selectTab(activeTabId);
+}
+
+function slugify(value:string):string{return value.toLowerCase().replace(/[^a-z0-9]+/gu,'-').replace(/^-+|-+$/g,'');}
+
+function buildServiceCard(spec:AwsCommandSpec, compact=false):HTMLElement{
+  const card=el('article',compact?'service-card service-card--compact':'service-card');
+  card.dataset.category=slugify(spec.category);
+  card.dataset.command=spec.id;card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label',`Open ${spec.titleEn} command builder`);
+  card.onclick=()=>openCommandBuilder(spec.id);
+  card.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openCommandBuilder(spec.id);}};
+  const icon=el('div','card-icon',spec.icon);icon.setAttribute('aria-hidden','true');
+  const body=el('div','card-body');
+  body.append(
+    el('h3','card-title',compact?spec.titleEn:`${spec.titleEn} · ${spec.titleZhHant}`),
+    el('p','card-description',spec.descriptionEn||`Interactive ${spec.titleEn} operation.`),
+  );
+  const meta=el('div','card-meta');
+  meta.append(el('span','badge badge-compute',spec.category),el('span','badge badge-params',`${spec.fields.length} params`));
+  if(spec.destructive){const destructive=el('span','badge badge-destructive','⚠ Destructive');destructive.dataset.ifDestructive='';meta.appendChild(destructive);}
+  body.appendChild(meta);card.append(icon,body);return card;
+}
+
+function createCommandFieldInput(spec:AwsCommandSpec, field:AwsCommandField):HTMLInputElement|HTMLSelectElement{
+  const input=el(field.control==='multi-list'||field.control==='switch'||field.control==='select'?'select':'input') as HTMLInputElement|HTMLSelectElement;
+  input.id=`cmd-${spec.id}-${field.id}`;input.name=field.id;input.setAttribute('aria-label',`${field.labelEn}${field.required?' (required)':''}`);
+  if(field.control==='select'&&'choices' in field)for(const choice of field.choices??[]) (input as HTMLSelectElement).add(new Option(choice,choice));
+  if(field.control==='switch')(input as HTMLInputElement).type='checkbox';
+  if(field.control==='stepper'){(input as HTMLInputElement).type='number';if(field.min!==undefined)(input as HTMLInputElement).min=String(field.min);if(field.max!==undefined)(input as HTMLInputElement).max=String(field.max);}
+  if(field.control==='date-picker')(input as HTMLInputElement).type='datetime-local';
+  return input;
+}
+
+function openCommandBuilder(specId:string):void{
+  selectedSpecId=specId;persist('selectedSpecId',specId);
+  selectTab('commands');
+  const builder=$('.command-builder');
+  const spec=specs.find(item=>item.id===specId);
+  if(builder&&spec){builder.replaceChildren(...buildCommandBuilderChildren(spec));builder.scrollIntoView({behavior:'smooth',block:'start'});}
+}
+
+function buildCommandBuilderChildren(spec:AwsCommandSpec):Node[]{
+  const children:Node[]=[];
+  const nav=el('nav','breadcrumb');nav.setAttribute('aria-label','Breadcrumb');
+  const breadcrumbList=document.createElement('ol');
+  [['Services','dashboard'],['Commands','commands'],[spec.category,'commands']].forEach(([label,target])=>{
+    const li=document.createElement('li');
+    const link=document.createElement('button');link.type='button';link.className='breadcrumb-link';link.textContent=label;
+    link.setAttribute('aria-label',`Go to ${label}`);
+    link.onclick=()=>selectTab(target as TabId);
+    li.appendChild(link);breadcrumbList.appendChild(li);
+  });
+  const current=document.createElement('li');current.setAttribute('aria-current','page');current.textContent=spec.titleEn;breadcrumbList.appendChild(current);
+  nav.appendChild(breadcrumbList);children.push(nav);
+
+  const parameterGroups:ReadonlyArray<[string,AwsCommandField[]]>=[
+    [t('Required parameters','必要參數'),spec.fields.filter(field=>field.required)],
+    [t('Text and list values','文字與清單'),spec.fields.filter(field=>!field.required&&['text-field','multi-list'].includes(field.control))],
+    [t('Choices and numbers','選項與數字'),spec.fields.filter(field=>!field.required&&!field.required&&['stepper','date-picker'].includes(field.control))],
+    [t('Switches and selections','開關與選擇'),spec.fields.filter(field=>!field.required&&['switch','select','path-browser'].includes(field.control))],
+  ];
+  for(const [title,fields] of parameterGroups){
+    if(!fields.length)continue;
+    const section=el('section','parameter-group');
+    section.append(el('h2','group-title',title));
+    fields.forEach(field=>{
+      const row=el('div','field-row');
+      const label=el('label','',`${field.labelEn}${field.required?' *':''}`);label.htmlFor=`cmd-${spec.id}-${field.id}`;
+      const input=createCommandFieldInput(spec,field);
+      row.append(label,input);
+      attachRegexBuilder(row.parentElement ?? section,()=>JSON.stringify(commandValues[spec.id]??{}));
+      section.appendChild(row);
+    });
+    children.push(section);
+  }
+  if(!spec.fields.length)children.push(buildEmptyState('🧾','No parameters required','This command can run without additional values. Review the preview and execute when ready.'));
+
+  const flagsSection=el('details','global-flags-section');flagsSection.append(el('summary','',t('Global flags','全域旗標')));
+  const flagsBody=el('div','global-flags-body');
+  const profileInput=el('input');profileInput.id=`global-${spec.id}-profile`;profileInput.placeholder=t('default','default');profileInput.setAttribute('aria-label','AWS profile');
+  const regionInput=el('input');regionInput.id=`global-${spec.id}-region`;regionInput.placeholder='us-east-1';regionInput.setAttribute('aria-label','AWS region');
+  const outputSelect=el('select');outputSelect.id=`global-${spec.id}-output`;outputSelect.setAttribute('aria-label','CLI output format');
+  CLI_OUTPUT_FORMATS.forEach(format=>outputSelect.add(new Option(format,format)));
+  const noPaginateLabel=el('label','checkbox-field');const noPaginate=el('input');noPaginate.type='checkbox';noPaginate.id=`global-${spec.id}-no-paginate`;noPaginateLabel.append(noPaginate,el('span','','Disable pagination'));
+  const dryRunLabel=el('label','checkbox-field');const dryRun=el('input');dryRun.type='checkbox';dryRun.id=`global-${spec.id}-dry-run`;dryRunLabel.append(dryRun,el('span','','CLI dry-run'));
+  if(!spec.destructive)dryRun.disabled=true;
+  const flagRows=[['Profile',profileInput],['Region',regionInput],['Output format',outputSelect]] as const;
+  flagRows.forEach(([text,control])=>{
+    const row=el('div','field-row');const label=el('label','',text);label.htmlFor=control.id;row.append(label,control);flagsBody.appendChild(row);
+  });
+  flagsBody.append(noPaginateLabel,dryRunLabel);
+  flagsSection.appendChild(flagsBody);children.push(flagsSection);
+
+  const previewSection=el('section','command-preview-section');
+  previewSection.append(el('h2','',t('Command preview','指令預覽')));
+  const preview=el('pre','command-preview');preview.setAttribute('aria-live','polite');preview.setAttribute('aria-label','Live command line preview');
+  previewSection.appendChild(preview);children.push(previewSection);
+
+  const executionState:CommandExecutionState={outputFormat:'json',sortDirection:1};
+  const queryInput=el('input');queryInput.type='search';queryInput.placeholder=t('JMESPath query','JMESPath 查詢');queryInput.setAttribute('aria-label','JMESPath query');
+  const pageSize=el('input');pageSize.type='number';pageSize.min='1';pageSize.step='1';pageSize.value='50';pageSize.setAttribute('aria-label','Page size');
+  const autoPaginate=el('input');autoPaginate.type='checkbox';autoPaginate.checked=true;autoPaginate.id=`auto-${spec.id}`;
+  const loadMore=el('button','tonal action','Load more');loadMore.hidden=true;
+  const outputTablist=el('div','output-tablist');outputTablist.setAttribute('role','tablist');outputTablist.setAttribute('aria-label','Output views');
+  const tabButtons=['json','table','raw'].map((format,index)=>{const button=el('button','output-tab action');button.type='button';button.textContent=format.toUpperCase();button.dataset.format=format;button.id=`output-${spec.id}-${format}`;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(index===0));return button;});
+  tabButtons.forEach(button=>outputTablist.appendChild(button));
+  const copyJson=el('button','tonal action','Copy JSON');
+  const copyCsv=el('button','tonal action','Copy CSV');
+  const statusLine=el('p','execution-status');statusLine.setAttribute('aria-live','polite');
+  const errorCard=el('section','error-card');errorCard.setAttribute('role','alert');errorCard.hidden=true;
+  const outputArea=el('div','command-output');outputArea.setAttribute('role','tabpanel');outputArea.setAttribute('tabindex','0');outputArea.setAttribute('aria-live','polite');
+  const run=el('button','action execute-button',spec.destructive?t('Run destructive command','執行破壞性指令'):t('Execute command','執行指令'));
+  run.type='button';
+  const readValues=()=>{
+    const values={...normalizeCommandValues(commandValues[spec.id])};
+    const controls=$(`[data-builder="${spec.id}"]`).querySelectorAll<HTMLInputElement|HTMLSelectElement>('input[id^="cmd-"],select[id^="cmd-"]');
+    controls.forEach(control=>{
+      if(!(control instanceof HTMLElement))return;
+      const fieldId=(control as HTMLInputElement).name||control.id.split('-').pop()||'';const field=spec.fields.find(item=>item.id===fieldId);if(!field)return;
+      if((control as HTMLInputElement).type==='checkbox')values[fieldId]=(control as HTMLInputElement).checked||undefined;
+      else if(control instanceof HTMLSelectElement&&control.multiple)values[fieldId]=[...control.selectedOptions].map(option=>option.value);
+      else values[fieldId]=control.value.trim()||undefined;
+    });
+    values.profile=profileInput.value.trim()||undefined;values.region=regionInput.value.trim()||undefined;values.output=outputSelect.value;
+    values.query=queryInput.value.trim()||undefined;values.pageSize=Number(pageSize.value)||undefined;values.autoPaginate=!noPaginate.checked;
+    if(!spec.fields.some(field=>field.id==='dryRun'))values.dryRun=dryRun.checked||undefined;
+    return normalizeCommandValues(values);
+  };
+  const updatePreview=()=>{commandValues[spec.id]=readValues();preview.innerHTML='';preview.appendChild(renderCommandLine(['aws',...spec.service.split(/\s+/u),...buildExecutionArgs(spec,readValues()).slice(4)]));};
+  const renderOutput=()=>{
+    outputArea.innerHTML='';
+    const state=executionState;
+    if(state.outputFormat==='raw'){const raw=el('pre','mono-output');raw.textContent=state.result?.stdout||state.result?.stderr||t('No output','沒有輸出');outputArea.appendChild(raw);return;}
+    if(state.outputFormat==='table'){
+      const rows=state.rows??[];
+      if(!rows.length){outputArea.appendChild(buildEmptyState('📊','No table rows detected','The response did not contain a recognizable object array. Try the JSON view.'));}
+      else{
+        const columns=[...new Set(rows.flatMap(row=>Object.keys(flattenRow(row))))].sort();
+        const table=document.createElement('table');table.className='data-table';
+        const head=document.createElement('thead');const headRow=document.createElement('tr');
+        columns.forEach(column=>{const th=document.createElement('th');th.scope='col';th.textContent=column;th.tabIndex=0;th.setAttribute('aria-sort',state.sortKey===column?(state.sortDirection===1?'ascending':'descending'):'none');
+          const activate=()=>{state.sortKey=column;state.sortDirection=state.sortKey===column?(state.sortDirection===1?-1:1):1;renderOutput();};
+          th.onclick=activate;th.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();activate();}};
+          headRow.appendChild(th);});
+        head.appendChild(headRow);table.appendChild(head);
+        const body=document.createElement('tbody');
+        [...rows].sort((left,right)=>String(flattenRow(left)[state.sortKey??'']??'').localeCompare(String(flattenRow(right)[state.sortKey??'']??''))*state.sortDirection).forEach(source=>{const flat=flattenRow(source);const tr=document.createElement('tr');columns.forEach(column=>{tr.appendChild(document.createElement('td')).textContent=flat[column]??'';});body.appendChild(tr);});
+        table.appendChild(body);outputArea.appendChild(table);
+      }
+    } else {const pretty=el('pre','mono-output');pretty.appendChild(jsonValueNode(executionState.filtered ?? parseJsonLoose(executionState.result?.stdout ?? '')));outputArea.appendChild(pretty);}
+  };
+  const showResult=(result:ExecutionResult)=>{
+    executionState.result=result;executionState.filtered=jmesPathLike(parseJsonLoose(result.stdout),String(readValues().query??''));executionState.rows=findFirstObjectArray(executionState.filtered)??[];executionState.nextToken=findPaginationToken(executionState.filtered);
+    loadMore.hidden=!executionState.nextToken||autoPaginate.checked;
+    statusLine.textContent=`${t('Profile','設定檔')} ${result.context.profile} · ${t('Region','區域')} ${result.context.region} · Exit ${result.exitCode} · ${result.durationMs} ms`;
+    errorCard.innerHTML='';
+    if(result.exitCode!==0){
+      errorCard.hidden=false;
+      const parsedError=parseJsonLoose(result.stderr) as Record<string,unknown>|undefined;
+      const code=[parsedError?.__type,parsedError?.Code,parsedError?.code].find(item=>typeof item==='string') as string|undefined;
+      const message=[parsedError?.Message,parsedError?.message,result.stderr||result.stdout].find(item=>typeof item==='string'&&item.trim()) as string;
+      errorCard.append(el('strong','',code??'AWS CLI error'),document.createElement('br'),el('span','',message));
+      for(const [pattern,suggestion] of ERROR_SUGGESTIONS){if(pattern.test(`${code??''} ${message}`)){errorCard.append(document.createElement('br'),el('span','',`Suggested fix: ${suggestion}`));break;}}
+    } else errorCard.hidden=true;
+    renderOutput();
+  };
+  const execute=async(continuationToken?:string)=>{
+    const values=readValues();if(continuationToken!==undefined)values.startingToken=continuationToken||undefined;
+    run.disabled=true;run.classList.add('is-loading');run.textContent=t('Running…','執行中…');
+    try{
+      const result=await window.cockpitApi.executeCommand({specId:spec.id,values});
+      historyRecords.unshift({id:result.id,timestamp:new Date().toISOString(),request:{specId:spec.id,values},result});
+      persist('historyRecords',historyRecords);showResult(result);
+      notify(t(result.exitCode===0?'Command finished':'Command failed',result.exitCode===0?'指令完成':'指令失敗'),result.commandLine.join(' '));
+      renderHistory();
+    }catch(err){
+      notify(t('Command failed','指令失敗'),(err as Error).message);
+      errorCard.hidden=false;errorCard.innerHTML='';errorCard.append(el('strong','','Launcher error'),document.createElement('br'),el('span','',(err as Error).message),document.createElement('br'),el('span','','Suggested fix: confirm the bundled AWS CLI is available and the selected profile exists.'));
+    }finally{
+      run.disabled=false;run.classList.remove('is-loading');run.textContent=spec.destructive?t('Run destructive command','執行破壞性指令'):t('Execute command','執行指令');
+    }
+  };
+  [profileInput,regionInput,outputSelect,noPaginate,dryRun,queryInput,pageSize,...$(`[data-builder="${spec.id}"]`).querySelectorAll<HTMLInputElement|HTMLSelectElement>('input[id^="cmd-"],select[id^="cmd-"]')].forEach(control=>{control.addEventListener('change',updatePreview);control.addEventListener('input',updatePreview);});
+  autoPaginate.addEventListener('change',updatePreview);
+  tabButtons.forEach((button,index)=>button.addEventListener('click',()=>{executionState.outputFormat=button.dataset.format as CommandExecutionState['outputFormat'];tabButtons.forEach((tab,tabIndex)=>tab.setAttribute('aria-selected',String(tabIndex===index)));renderOutput();}));
+  loadMore.onclick=()=>void execute(executionState.nextToken);
+  copyJson.onclick=()=>void navigator.clipboard.writeText(JSON.stringify(executionState.filtered??parseJsonLoose(executionState.result?.stdout??''),null,2));
+  copyCsv.onclick=()=>void navigator.clipboard.writeText(rowsToCsv(executionState.rows??[]));
+  run.onclick=async()=>{if(spec.destructive&&!(await confirmDestructive('Confirm destructive command',Object.keys(readValues()).length)))return;await execute();};
+  const queryRow=el('section','query-pagination-section');queryRow.append(el('h3','',t('Query & pagination','查詢與分頁')));
+  [['JMESPath',queryInput],['Page size',pageSize]].forEach((pair)=>{const text=pair[0] as string;const control=pair[1] as HTMLInputElement;const row=el('div','field-row');const label=el('label','',text);label.htmlFor=control.id;row.append(label,control);queryRow.appendChild(row);});
+  const autoLabel=el('label','checkbox-field');autoLabel.htmlFor=autoPaginate.id;autoLabel.append(autoPaginate,el('span','','Auto-paginate'));queryRow.appendChild(autoLabel);
+  const outputControls=el('div','output-controls');outputControls.append(outputTablist,copyJson,copyCsv,loadMore);
+  const outputSection=el('section','output-section');outputSection.append(el('h3','',t('Output','輸出')),outputControls,statusLine,errorCard,outputArea);
+  children.push(queryRow,outputSection,run);
+  queueMicrotask(updatePreview);
+  return children;
 }
 
 function buildCommandsPanel(root:HTMLElement){
   if(!root)return;root.innerHTML='';root.append(el('h1','','AWS commands'));
-  specs.forEach(spec=>{
-    const card=el('section','card');card.dataset.command=spec.id;card.tabIndex=-1;
-    card.append(el('h2','',`${spec.titleEn} · ${spec.titleZhHant}`),el('p','',spec.descriptionEn));
-    spec.fields.forEach((field:AwsCommandField)=>{
-      const row=el('div','field-row');const input=el(field.control==='multi-list'||field.control==='switch'?'select':'input');
-      input.id=`cmd-${spec.id}-${field.id}`;input.setAttribute('aria-label',field.labelEn);
-      if(field.control==='select'&&'choices' in field)for(const choice of field.choices??[]) (input as HTMLSelectElement).add(new Option(choice,choice));
-      if(field.control==='switch')(input as unknown as {type:string}).type='checkbox';
-      if(field.control==='stepper')(input as unknown as {type:string}).type='number';
-      if(field.control==='date-picker')(input as unknown as {type:string}).type='datetime-local';
-      row.append(el('label','',field.labelEn),input);attachRegexBuilder(row.parentElement ?? card,()=>JSON.stringify(commandValues[spec.id]??{}));
-      card.appendChild(row);
-    });
+  const builder=el('article','command-builder card');builder.dataset.builder=selectedSpecId;builder.setAttribute('aria-labelledby','command-builder-title');
+  builder.append(el('h2','',t('Command builder','指令建立器')),el('p','empty-hint','Select a service card to configure its command.'));
+  root.appendChild(builder);
+  const catalog=el('ul','service-grid');catalog.setAttribute('aria-label','AWS command catalogue');
+  specs.forEach(spec=>{const li=document.createElement('li');li.appendChild(buildServiceCard(spec));catalog.appendChild(li);});
+  if(!specs.length){const emptyItem=document.createElement('li');emptyItem.appendChild(buildEmptyState('📦','No services available','The AWS command catalogue is empty or still loading.'));catalog.appendChild(emptyItem);}
+  root.appendChild(catalog);
+}
+
+function openCommandDetail(spec: AwsCommandSpec): void {
+  const root = document.querySelector('.content-area') as HTMLElement;
     const run=el('button','action',spec.destructive?t('Run destructive command','執行破壞性指令'):'Run');
     const executionState:CommandExecutionState={outputFormat:'json',sortDirection:1};
     const preview=el('pre','command-preview');preview.setAttribute('aria-live','polite');preview.setAttribute('aria-label','Command line preview');
@@ -789,10 +1034,10 @@ function buildCommandsPanel(root:HTMLElement){
     if(spec.destructive)controls.append(Object.assign(document.createElement('label'),{htmlFor:dryRunToggle.id,textContent:'CLI dry-run'}),dryRunToggle);
     const outputControls=el('div','field-row');outputControls.append(outputFormat,copyJson,copyCsv,loadMore);
     controls.append(el('h3','',t('Output','輸出')),outputControls,statusLine,errorCard,outputArea);
-    card.appendChild(run);
-    card.appendChild(controls);
-    root.appendChild(card);
-  });
+    const detailCard=el('article','command-detail card');
+    detailCard.appendChild(run);
+    detailCard.appendChild(controls);
+    root.appendChild(detailCard);
 }
 
 
@@ -861,7 +1106,81 @@ function renderHistory(){
   const root=$('#tab-content .panel[data-tab="history"]');if(!root)return;root.innerHTML='';root.append(el('h1','','History'));
   const clear=el('button','danger action','Clear all history');clear.onclick=async()=>{if(await confirmDestructive('Clear all history',historyRecords.length)){historyRecords=[];persist('historyRecords',historyRecords);renderHistory();}};
   root.appendChild(clear);
-  historyRecords.forEach(record=>{const row=el('section','card');row.append(el('strong','',record.request.specId),' ',new Date(record.timestamp).toLocaleString(),el('pre','',record.result.stdout||record.result.stderr));root.appendChild(row);});
+  if(!historyRecords.length){
+    const emptyCard=el('section','card');
+    emptyCard.appendChild(buildEmptyState('🕘','No executions yet','Run a command from the command builder and its result will be recorded here.'));
+    root.appendChild(emptyCard);return;
+  }
+  const list=el('ul','execution-list');list.setAttribute('aria-label','Recent executions');
+  historyRecords.forEach(record=>{
+    const li=document.createElement('li');const row=el('article','card execution-entry');
+    row.dataset.executionId=record.id;
+    row.append(el('h3','',record.request.specId),el('time','',new Date(record.timestamp).toLocaleString()),el('pre','',record.result.stdout||record.result.stderr));
+    li.appendChild(row);list.appendChild(li);
+  });
+  root.appendChild(list);
+}
+
+function createRegionSelect():HTMLSelectElement{
+  const regionSelect=el('select','region-select');regionSelect.setAttribute('aria-label','Active AWS region');
+  for(const region of AWS_REGIONS)regionSelect.add(new Option(region,region));
+  regionSelect.value=statusBarState.region && AWS_REGIONS.includes(statusBarState.region)?statusBarState.region:'us-east-1';
+  regionSelect.addEventListener('change',()=>{statusBarState.region=regionSelect.value;updateStatusBar();});
+  return regionSelect;
+}
+
+function updateStatusBar(){
+  const profile=$('.status-profile');if(profile)profile.textContent=`${t('Profile','設定檔')}: ${statusBarState.profile||t('Default','預設')}`;
+  const connection=$('.connection-indicator');if(connection){connection.dataset.state=statusBarState.connected?'connected':'offline';connection.replaceChildren(el('span','connection-dot'),document.createTextNode(statusBarState.connected?t('Connected','已連線'):t('Offline','離線')));}
+  const version=$('.status-bar .version');if(version)version.textContent=`v${statusBarState.version}`;
+  const selectedRegion=$('.region-select') as HTMLSelectElement|undefined;
+  if(selectedRegion&&statusBarState.region&&AWS_REGIONS.includes(statusBarState.region))selectedRegion.value=statusBarState.region;
+}
+
+function buildDashboardPanel(root:HTMLElement):void{
+  if(!root)return;root.innerHTML='';
+  root.append(el('h1','','Command dashboard'));
+  const totalParams=specs.reduce((total,spec)=>total+spec.fields.length,0);
+  const stats=el('ul','stats-grid');
+  [['📦',`${specs.length}`,t('Services available','可用服務')],['🗂️',`${AWS_SERVICE_CATEGORIES.length}`,t('Categories','分類')],['🎛️',`${totalParams}`,t('Total parameters','參數總數')],['🕘',`${historyRecords.length}`,t('Recent executions','近期執行')]].forEach(([icon,value,label])=>{
+    const item=document.createElement('li');item.className='stat-card';item.tabIndex=0;item.setAttribute('role','group');item.setAttribute('aria-label',`${label}: ${value}`);
+    item.append(el('span','stat-icon',icon),el('strong','stat-value',value),el('span','stat-label',label));
+    stats.appendChild(item);
+  });
+  const overview=el('section','dashboard-section');overview.append(el('h2','','Category overview'));
+  const categoryGrid=el('ul','category-grid');
+  AWS_SERVICE_CATEGORIES.forEach(category=>{
+    const categorySpecs=specs.filter(spec=>spec.category===category.id);
+    const item=document.createElement('li');const card=el('article','category-card');card.dataset.category=slugify(category.id);card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label',`Open ${category.labelEn} commands`);
+    const activate=()=>openCommandBuilder(categorySpecs[0]?.id ?? '');
+    card.onclick=activate;
+    card.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();activate();}};
+    card.append(
+      el('div','card-icon',category.icon),
+      (()=>{const body=el('div','card-body');body.append(el('h3','card-title',category.labelEn),el('p','card-description',`${categorySpecs.length} commands · ${categorySpecs.reduce((count,spec)=>count+spec.fields.length,0)} parameters`));return body;})(),
+    );
+    item.appendChild(card);categoryGrid.appendChild(item);
+  });
+  overview.appendChild(categoryGrid);
+  if(!specs.length){overview.appendChild(buildEmptyState('🧭','No services loaded','The AWS command catalogue is still loading. Try again in a moment.'));}
+  const quickSection=el('section','dashboard-section');quickSection.append(el('h2','','Quick launch'));
+  const quickGrid=el('ul','quick-launch-grid');
+  QUICK_LAUNCH_IDS.map(id=>specs.find(spec=>spec.id===id)).filter((spec): spec is AwsCommandSpec=>Boolean(spec)).forEach(spec=>{
+    const item=document.createElement('li');const card=buildServiceCard(spec,true);item.appendChild(card);quickGrid.appendChild(item);
+  });
+  quickSection.appendChild(quickGrid);
+  if(!QUICK_LAUNCH_IDS.some(id=>specs.some(spec=>spec.id===id)))quickSection.appendChild(buildEmptyState('⚡','Quick launch is empty','No common operations are available yet.'));
+  const recentSection=el('section','dashboard-section');recentSection.append(el('h2','','Recent executions'));
+  if(historyRecords.length){
+    const recentList=el('ul','recent-executions');recentList.setAttribute('aria-label','Recent executions');
+    historyRecords.slice(0,5).forEach(record=>{
+      const li=document.createElement('li');const article=el('article','card recent-execution');article.dataset.executionId=record.id;
+      article.append(el('h3','',record.request.specId),el('time','',new Date(record.timestamp).toLocaleString()),el('span','execution-status',record.result.exitCode===0?t('Success · 成功','成功'):t('Failed · 失敗','失敗')));
+      li.appendChild(article);recentList.appendChild(li);
+    });
+    recentSection.appendChild(recentList);
+  } else recentSection.appendChild(buildEmptyState('🕘','No recent runs','Executed commands will appear here with their status and time.'));
+  root.append(stats,overview,quickSection,recentSection);
 }
 
 /* ---------- ADHD modes ---------- */
@@ -909,4 +1228,14 @@ async function init(){
   if(Math.random()<0.10){const dish=DIM_SUM_DISHES[Math.floor(Math.random()*DIM_SUM_DISHES.length)];setTimeout(()=>notify(`${dish.en} · ${dish.zhHant}`,t('A little dim sum surprise!','小小點心驚喜！'),false),800);}
   window.addEventListener('resize',()=>{$('#toast-layer').style.maxWidth='calc(100vw - 32px)';});
 }
+function buildEmptyState(icon: string, title: string, description: string): HTMLElement {
+  const div = el('div', 'empty-state');
+  div.append(
+    el('div', 'empty-state-icon', icon),
+    el('h3', '', title),
+    el('p', 'empty-state-desc', description)
+  );
+  return div;
+}
+
 void init();
