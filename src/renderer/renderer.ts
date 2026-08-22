@@ -1,8 +1,8 @@
-import type { AppSettings, ExecutionResult, HistoryRecord, ProfileRecord, CommandValues } from '../shared/types';
+import type { AppSettings, ExecutionResult, HistoryRecord, ProfileRecord, CommandValues, AwsConfigProfile, AwsCredentialsProfile, AwsFileReadResult } from '../shared/types';
 import type { AwsCommandSpec, AwsCommandField } from '../shared/aws-command-schema';
 import { AWS_COMMAND_SPECS } from '../shared/aws-command-schema';
 
-type TabId = 'commands' | 'settings' | 'profiles' | 'history' | 'notifications' | 'authenticator' | 'schedules';
+type TabId = 'commands' | 'settings' | 'config' | 'credentials' | 'profiles' | 'history' | 'notifications' | 'authenticator' | 'schedules';
 
 interface PaletteItem { id: string; title: string; detail: string; action: () => void; keywords?: string; }
 interface NotificationEntry { id: string; timestamp: number; title: string; body: string; dismissed: boolean; }
@@ -26,6 +26,10 @@ declare global {
       listHistory(): Promise<HistoryRecord[]>;
       saveHistoryRecord(r: HistoryRecord): Promise<void>;
       openInEditor(target: string): Promise<void>;
+      readAwsConfig(): Promise<AwsFileReadResult>;
+      writeAwsConfig(profiles: AwsConfigProfile[]): Promise<void>;
+      readAwsCredentials(): Promise<AwsFileReadResult>;
+      writeAwsCredentials(profiles: AwsCredentialsProfile[]): Promise<void>;
     };
   }
 }
@@ -41,6 +45,8 @@ let appearanceOverrides: Record<string, AppearanceOverride> = JSON.parse(localSt
 let locks: LockRecord[] = JSON.parse(localStorage.getItem('cockpit.locks') ?? '[]');
 let totpEntries: TotpEntry[] = JSON.parse(localStorage.getItem('cockpit.totpEntries') ?? '[]');
 let scheduleRules: ScheduleRule[] = JSON.parse(localStorage.getItem('cockpit.scheduleRules') ?? '[]');
+let awsConfigProfiles: AwsConfigProfile[] = [];
+let awsCredentialsProfiles: AwsCredentialsProfile[] = [];
 let commandValues: Record<string, CommandValues> = {};
 let sessionStartedAt = Date.now();
 let lastActivityAt = Date.now();
@@ -55,6 +61,9 @@ const DIM_SUM_DISHES: ReadonlyArray<{en:string; zhHant:string}> = [
 const RFC6238_VECTORS: ReadonlyArray<{secretHex:string; time:number; code:string}> = [
   { secretHex: '3132333435363738393031323334353637383930', time: 59, code: '94287082' },
 ];
+
+const AWS_REGIONS = ['af-south-1','ap-east-1','ap-east-2','ap-northeast-1','ap-northeast-2','ap-northeast-3','ap-south-1','ap-south-2','ap-southeast-1','ap-southeast-2','ap-southeast-3','ap-southeast-4','ca-central-1','ca-west-1','eu-central-1','eu-central-2','eu-north-1','eu-south-1','eu-south-2','eu-west-1','eu-west-2','eu-west-3','il-central-1','me-central-1','me-south-1','sa-east-1','us-east-1','us-east-2','us-west-1','us-west-2'];
+const CLI_OUTPUT_FORMATS = ['json', 'table', 'text', 'yaml', 'yaml-stream'] as const;
 
 function t(en: string, zhHant: string): string {
   switch (settings?.languageMode) {
@@ -115,6 +124,87 @@ function renderQr(text:string, canvas:HTMLCanvasElement):void {
     const data=((text.charCodeAt((x+y*size)%Math.max(1,text.length))+x*y)%3)===0;
     if(corner?((x%3===0&&y%3===0)||(x===3&&y===3)):data)ctx.fillRect(x*4,y*4,4,4);
   }
+}
+
+function selectInput(node:HTMLElement):HTMLSelectElement { return node as HTMLSelectElement; }
+function numberInput(node:HTMLElement):HTMLInputElement { return node as HTMLInputElement; }
+
+/* ---------- AWS config file editor ---------- */
+function buildConfigPanel(root:HTMLElement):void {
+  if(!root)return;
+  root.innerHTML='';root.append(el('h1','','AWS config file'));
+  const card=el('section','card');card.append(el('h2','','Profiles'));
+  const addBtn=el('button','action','Add profile');
+  const saveBtn=el('button','action','Save config');
+  const reloadBtn=el('button','tonal action','Reload');
+  const status=el('p','');status.setAttribute('aria-live','polite');
+  const renderProfiles=()=>{
+    card.querySelectorAll('.profile-editor').forEach(node=>node.remove());
+    awsConfigProfiles.forEach((profile,index)=>{
+      const editor=el('div','profile-editor');editor.setAttribute('aria-label',`AWS config profile ${profile.name}`);
+      const name=el('input');name.value=profile.name;name.setAttribute('aria-label','Profile name');
+      const fields:ReadonlyArray<[keyof AwsConfigProfile,string,'text'|'number']>= [
+        ['region','Region','text'],['output','Output format','text'],['cliPager','CLI pager','text'],
+        ['cliBinaryFormat','CLI binary format','text'],['maxAttempts','Max attempts','number'],['retryMode','Retry mode','text'],
+        ['parameterValidation','Parameter validation','text'],['tcpKeepalive','TCP keepalive','text'],
+      ];
+      const rows=el('div','config-grid');
+      rows.append(name);
+      for(const [key,label,type] of fields){
+        const input=el('input');input.type=type;input.value=String(profile[key] ?? '');input.setAttribute('aria-label',label);
+        input.oninput=()=>{(profile as unknown as Record<string,unknown>)[key]=input.value;};
+        rows.append(input);
+      }
+      name.oninput=()=>{profile.name=name.value;};
+      const remove=el('button','danger action','Remove profile');
+      remove.onclick=async()=>{if(await confirmDestructive('Remove AWS config profile',awsConfigProfiles.length)){awsConfigProfiles.splice(index,1);renderProfiles();}};
+      editor.append(rows,remove);card.append(editor);
+    });
+  };
+  addBtn.onclick=()=>{awsConfigProfiles.push({name:`profile-${awsConfigProfiles.length+1}`,region:'',output:'',cliPager:'',cliBinaryFormat:'',maxAttempts:'',retryMode:'',parameterValidation:'',tcpKeepalive:''});renderProfiles();};
+  saveBtn.onclick=async()=>{try{await window.cockpitApi.writeAwsConfig(awsConfigProfiles);status.textContent='Saved';notify(t('AWS config saved','AWS 設定已儲存'),'~/.aws/config');}catch(err){status.textContent=(err as Error).message;notify(t('AWS config save failed','AWS 設定儲存失敗'),(err as Error).message);}};
+  reloadBtn.onclick=async()=>{const result=await window.cockpitApi.readAwsConfig();awsConfigProfiles=result.profiles as AwsConfigProfile[];status.textContent=result.fileFound?'Loaded from '+result.filePath:'No ~/.aws/config file found; starting empty';renderProfiles();};
+  card.append(el('div','field-row'),addBtn,saveBtn,reloadBtn,status);
+  root.append(card);
+  void reloadBtn.click();
+}
+
+/* ---------- AWS credentials file editor ---------- */
+function buildCredentialsPanel(root:HTMLElement):void {
+  if(!root)return;
+  root.innerHTML='';root.append(el('h1','','AWS credentials file'));
+  const card=el('section','card');card.append(el('h2','','Profiles'));
+  const addBtn=el('button','action','Add profile');
+  const saveBtn=el('button','action','Save credentials');
+  const reloadBtn=el('button','tonal action','Reload');
+  const status=el('p','');status.setAttribute('aria-live','polite');
+  const renderProfiles=()=>{
+    card.querySelectorAll('.profile-editor').forEach(node=>node.remove());
+    awsCredentialsProfiles.forEach((profile,index)=>{
+      const editor=el('div','profile-editor');editor.setAttribute('aria-label',`AWS credentials profile ${profile.name}`);
+      const name=el('input');name.value=profile.name;name.setAttribute('aria-label','Credential profile name');
+      const fields:ReadonlyArray<[keyof AwsCredentialsProfile,string]>=[['accessKeyId','Access key ID'],['secretAccessKey','Secret access key'],['sessionToken','Session token']];
+      const rows=el('div','credentials-grid');rows.append(name);
+      for(const [key,label] of fields){
+        const input=el('input');input.type='password';input.value=String(profile[key] ?? '');input.setAttribute('aria-label',label);input.autocomplete='off';
+        const reveal=el('button','tonal action','Reveal');
+        reveal.setAttribute('aria-pressed','false');
+        reveal.onclick=()=>{const showing=input.type==='text';input.type=showing?'password':'text';reveal.textContent=showing?'Reveal':'Hide';reveal.setAttribute('aria-pressed',String(!showing));};
+        input.oninput=()=>{(profile as unknown as Record<string,unknown>)[key]=input.value;};
+        rows.append(input,reveal);
+      }
+      name.oninput=()=>{profile.name=name.value;};
+      const remove=el('button','danger action','Remove profile');
+      remove.onclick=async()=>{if(await confirmDestructive('Remove AWS credentials profile',awsCredentialsProfiles.length)){awsCredentialsProfiles.splice(index,1);renderProfiles();}};
+      editor.append(rows,remove);card.append(editor);
+    });
+  };
+  addBtn.onclick=()=>{awsCredentialsProfiles.push({name:`profile-${awsCredentialsProfiles.length+1}`,accessKeyId:'',secretAccessKey:'',sessionToken:''});renderProfiles();};
+  saveBtn.onclick=async()=>{try{await window.cockpitApi.writeAwsCredentials(awsCredentialsProfiles);status.textContent='Saved';notify(t('AWS credentials saved','AWS 憑證已儲存'),'~/.aws/credentials');}catch(err){status.textContent=(err as Error).message;notify(t('AWS credentials save failed','AWS 憑證儲存失敗'),(err as Error).message);}};
+  reloadBtn.onclick=async()=>{const result=await window.cockpitApi.readAwsCredentials();awsCredentialsProfiles=result.profiles as AwsCredentialsProfile[];status.textContent=result.fileFound?'Loaded from '+result.filePath:'No ~/.aws/credentials file found; starting empty';renderProfiles();};
+  card.append(el('div','field-row'),addBtn,saveBtn,reloadBtn,status);
+  root.append(card);
+  void reloadBtn.click();
 }
 
 /* ---------- Notifications ---------- */
@@ -185,7 +275,7 @@ function attachRegexBuilder(anchor:HTMLElement,sampleGetter:()=>string,onMatches
 /* ---------- Palette ---------- */
 function buildPaletteItems():PaletteItem[]{
   const items:PaletteItem[]=[];
-  const tabs:ReadonlyArray<[TabId,string]>=[['commands','Commands'],['settings','Settings'],['profiles','Profiles'],['history','History'],['notifications','Notification centre'],['authenticator','Authenticator'],['schedules','Scheduled settings']];
+  const tabs:ReadonlyArray<[TabId,string]>=[['commands','Commands'],['settings','Settings'],['config','Config'],['credentials','Credentials'],['profiles','Profiles'],['history','History'],['notifications','Notification centre'],['authenticator','Authenticator'],['schedules','Scheduled settings']];
   for(const [id,title] of tabs)items.push({id:`tab-${id}`,title:`Go to ${title}`,detail:'Tab',action:()=>selectTab(id)});
   for(const spec of specs)items.push({id:`spec-${spec.id}`,title:spec.titleEn,detail:`Command · ${spec.service}`,action:()=>{selectTab('commands');const target=$(`[data-command="${spec.id}"]`);target?.scrollIntoView({block:'start'});target?.focus();}});
   for(const rule of document.querySelectorAll<HTMLInputElement>('input[id],select[id],textarea[id]'))
@@ -380,16 +470,18 @@ function selectTab(id:TabId){
 function renderShell(){
   const root=$('#app-root');root.innerHTML='';
   const strip=el('nav','tab-strip');strip.setAttribute('role','tablist');strip.setAttribute('aria-label','Main tabs');
-  for(const [id,title] of [['commands','Commands'],['settings','Settings'],['profiles','Profiles'],['history','History'],['notifications','Notifications'],['authenticator','Authenticator'],['schedules','Schedules']] as ReadonlyArray<[TabId,string]>){
+  for(const [id,title] of [['commands','Commands'],['settings','Settings'],['config','Config'],['credentials','Credentials'],['profiles','Profiles'],['history','History'],['notifications','Notifications'],['authenticator','Authenticator'],['schedules','Schedules']] as ReadonlyArray<[TabId,string]>){
     const b=el('button','',t(title,title));b.dataset.tab=id;b.setAttribute('role','tab');b.onclick=()=>selectTab(id);strip.appendChild(b);}
   const content=el('main','content');content.id='tab-content';content.setAttribute('role','tabpanel');
-  for(const id of ['commands','settings','profiles','history','notifications','authenticator','schedules']){
+  for(const id of ['commands','settings','config','credentials','profiles','history','notifications','authenticator','schedules']){
     const panel=el('section','panel');panel.dataset.tab=id;if(id!==activeTabId)panel.hidden=true;panel.setAttribute('aria-label',id);
     content.appendChild(panel);
   }
   root.append(strip,content);
   buildCommandsPanel($('#tab-content .panel[data-tab="commands"]'));
   buildSettingsPanel($('#tab-content .panel[data-tab="settings"]'));
+  buildConfigPanel($('#tab-content .panel[data-tab="config"]'));
+  buildCredentialsPanel($('#tab-content .panel[data-tab="credentials"]'));
   buildProfilesPanel($('#tab-content .panel[data-tab="profiles"]'));
   buildHistoryPanel($('#tab-content .panel[data-tab="history"]'));
   selectTab(activeTabId);
@@ -424,7 +516,60 @@ function buildCommandsPanel(root:HTMLElement){
   });
 }
 
-function buildSettingsPanel(root:HTMLElement){if(!root)return;root.innerHTML='';root.append(el('h1','','Settings'));notify('Settings loaded','Universal feature contracts active',true);}
+function buildCliSettings(root:HTMLElement):void {
+  if(!root)return;
+  const card=el('section','card');card.append(el('h2','','AWS CLI settings'));
+  const region=el('select');for(const r of AWS_REGIONS)region.add(new Option(r,r));
+  const output=el('select');for(const format of CLI_OUTPUT_FORMATS)output.add(new Option(format,format));
+  const pager=el('select');for(const [value,label] of [['','Auto'],['less','less'],['more','more'],['none','None']] as const)pager.add(new Option(label,value));
+  const retryMode=el('select');for(const mode of ['legacy','standard','adaptive'])retryMode.add(new Option(mode,mode));
+  const maxAttempts=el('input');maxAttempts.type='number';maxAttempts.min='1';maxAttempts.value='3';
+  const binaryFormat=el('select');for(const format of ['base64','raw'])binaryFormat.add(new Option(format,format));
+  const saveBtn=el('button','action','Save default profile');
+  const status=el('p','');status.setAttribute('aria-live','polite');
+  void (async()=>{
+    try{
+      const result=await window.cockpitApi.readAwsConfig();
+      const existing=(result.profiles as AwsConfigProfile[]).find(p=>p.name==='default');
+      if(existing){
+        if(existing.region && AWS_REGIONS.includes(existing.region))region.value=existing.region;
+        if(CLI_OUTPUT_FORMATS.includes(existing.output as typeof CLI_OUTPUT_FORMATS[number]))output.value=existing.output;
+        pager.value=['less','more'].includes(existing.cliPager)?existing.cliPager:(existing.cliPager===''?'none':'');
+        if(['legacy','standard','adaptive'].includes(existing.retryMode))retryMode.value=existing.retryMode;
+        if(Number.isFinite(Number(existing.maxAttempts)) && Number(existing.maxAttempts)>0)maxAttempts.value=existing.maxAttempts;
+        if(['base64','raw'].includes(existing.cliBinaryFormat))binaryFormat.value=existing.cliBinaryFormat;
+      }
+    }catch(err){status.textContent='Unable to load current defaults: '+(err as Error).message;}
+  })();
+  saveBtn.onclick=async()=>{
+    try{
+      const result=await window.cockpitApi.readAwsConfig();
+      let profiles=result.profiles as AwsConfigProfile[];
+      const defaults={name:'default',region:region.value,output:output.value,cliPager:pager.value,cliBinaryFormat:binaryFormat.value,maxAttempts:maxAttempts.value,retryMode:retryMode.value,parameterValidation:'true',tcpKeepalive:''};
+      profiles=[defaults,...profiles.filter(profile=>profile.name!=='default')];
+      await window.cockpitApi.writeAwsConfig(profiles);
+      status.textContent='Saved to ~/.aws/config';
+      notify(t('CLI settings saved','CLI 設定已儲存'),'~/.aws/config default profile');
+    }catch(err){status.textContent='Save failed: '+(err as Error).message;notify(t('CLI settings save failed','CLI 設定儲存失敗'),(err as Error).message);}
+  };
+  card.append(
+    el('div','field-row'),el('label','','Default region'),region,
+    el('label','','Default output'),output,
+    el('label','','Pager preference'),pager,
+    el('label','','Retry mode'),retryMode,
+    el('label','','Max attempts'),maxAttempts,
+    el('label','','Binary format'),binaryFormat,
+    saveBtn,status,
+  );
+  root.appendChild(card);
+}
+
+function buildSettingsPanel(root:HTMLElement){
+  if(!root)return;
+  root.innerHTML='';root.append(el('h1','','Settings'));
+  buildCliSettings(root);
+  notify('Settings loaded','Universal feature contracts active',true);
+}
 function buildProfilesPanel(root:HTMLElement){
   if(!root)return;root.innerHTML='';root.append(el('h1','','Profiles'));
   profiles.forEach(profile=>{
