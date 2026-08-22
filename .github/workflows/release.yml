@@ -46,7 +46,7 @@ jobs:
       - name: Verify unsigned artifacts exist
         shell: pwsh
         run: |
-          $setup = Get-ChildItem -Path dist/squirrel-windows,release -Recurse -Filter "Setup*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $setup = Get-ChildItem -Path release/squirrel-windows -Recurse -Filter "Setup*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $setup) {
             Write-Error "No setup executable found"
             exit 1
@@ -64,10 +64,10 @@ jobs:
           git tag $tag
           git push origin $tag
 
-          $setupExe = Get-ChildItem -Path dist/squirrel-windows,release -Recurse -Filter "Setup*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $setupExe = Get-ChildItem -Path release/squirrel-windows -Recurse -Filter "Setup*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $setupExe) { Write-Error "No Setup.exe found"; exit 1 }
-          $releasesFile = Get-ChildItem -Path dist/squirrel-windows,release -Recurse -Filter "RELEASES" -ErrorAction SilentlyContinue | Select-Object -First 1
-          $nupkg = Get-ChildItem -Path dist/squirrel-windows,release -Recurse -Filter "*.nupkg" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $releasesFile = Get-ChildItem -Path release/squirrel-windows -Recurse -Filter "RELEASES" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $nupkg = Get-ChildItem -Path release/squirrel-windows -Recurse -Filter "*.nupkg" -ErrorAction SilentlyContinue | Select-Object -First 1
           $sha256 = (Get-FileHash $setupExe.FullName -Algorithm SHA256).Hash.ToLower()
 
           $notes = @"

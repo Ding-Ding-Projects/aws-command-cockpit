@@ -9,10 +9,11 @@
   "scripts": {
     "clean": "node scripts/clean.mjs",
     "build:ts": "tsc -p tsconfig.json",
-    "build": "npm run clean && npm run build:ts",
+    "build": "npm run clean && npm run build:ts && npm run build:assets",
     "prestart": "node scripts/ensure-electron-binary.mjs",
     "start": "npm run build && electron .",
-    "dist": "npm run build && electron-builder --win squirrel --publish never"
+    "dist": "npm run build && electron-builder --win squirrel --publish never",
+    "build:assets": "node scripts/copy-assets.mjs"
   },
   "devDependencies": {
     "@types/node": "22.15.30",
