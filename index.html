@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta property="og:title" content="AWS Command Cockpit">
+  <meta property="og:description" content="AWS CLI with full Material Design 3 GUI controls.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ding-ding-projects.github.io/aws-command-cockpit/">
+  <meta property="og:image" content="https://ding-ding-projects.github.io/aws-command-cockpit/social-preview.svg">
+  <meta property="og:image:type" content="image/svg+xml">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AWS Command Cockpit landing card with Material Design 3 colours.">
+  <meta property="og:site_name" content="AWS Command Cockpit">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#6750a4">
+  <title>AWS Command Cockpit</title>
+  <style>
+    :root{--p:#6750a4;--op:#fff;--pc:#eaddff;--opc:#21005d;--s:#625b71;--sc:#e8def8;--osc:#1d192b;--sf:#fef7ff;--os:#1d1b20;--osv:#49454f;--ol:#79747e;--olv:#cac4d0;--bg:#fef7ff;--rainbow-dur:12s}
+    *{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--os);min-height:100vh}
+    header{background:var(--p);color:var(--op);padding:48px 24px;text-align:center}header h1{font-size:clamp(28px,5vw,42px)}header p{font-size:clamp(14px,2vw,18px);opacity:.85;max-width:600px;margin:12px auto 0}
+    main{max-width:960px;margin:0 auto;padding:24px}
+    .layout{display:flex;gap:20px;align-items:flex-start}
+    nav.tabs{flex:0 0 180px;background:var(--sf);border:1px solid var(--olv);border-radius:14px;padding:8px;position:sticky;top:16px;display:flex;flex-direction:column;gap:4px}
+    .tab{min-height:48px;text-align:left;background:none;border:none;color:var(--os);padding:10px 14px;font-size:15px;cursor:pointer;border-radius:10px;border-left:4px solid transparent}
+    .tab[aria-selected=true]{background:var(--pc);color:var(--opc);border-left-color:var(--p)}
+    .panel{flex:1;display:none;min-width:0}.panel.active{display:block}
+    h2{font-size:22px;border-bottom:2px solid var(--p);padding-bottom:8px;margin-bottom:16px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+    .card{border:1px solid var(--olv);border-radius:12px;padding:16px;box-shadow:0 3px 6px rgba(0,0,0,.15)}
+    .card h3{font-size:15px;color:var(--p);margin-bottom:8px}.card p{font-size:13px;color:var(--osv);line-height:1.5}
+    .dl{text-align:center;padding:24px 0 32px}
+    .btn-dl{display:inline-flex;background:var(--p);color:var(--op);border:none;border-radius:24px;padding:14px 32px;font-size:16px;font-weight:600;text-decoration:none;box-shadow:0 3px 6px rgba(0,0,0,.15)}
+    .note{font-size:12px;color:var(--osv);margin-top:8px}
+    footer{text-align:center;font-size:12px;color:var(--ol);padding:24px;border-top:1px solid var(--olv)}
+    .palette{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:50}
+    .palette.open{display:flex;align-items:flex-start;justify-content:center;padding-top:10vh}
+    .pal-card{background:var(--sf);color:var(--os);border-radius:16px;width:min(560px,92vw);box-shadow:0 8px 24px rgba(0,0,0,.25);overflow:hidden}
+    .pal-card input{width:100%;padding:16px;border:none;font-size:16px;background:transparent;color:inherit}
+    .pal-list{max-height:50vh;overflow:auto}
+    .pal-item{display:block;width:100%;text-align:left;background:none;border:none;padding:14px 16px;cursor:pointer;color:inherit;font-size:14px;border-bottom:1px solid var(--olv)}
+    .pal-item:hover,.pal-item:focus{background:var(--pc);color:var(--opc)}
+    .set-row{margin-bottom:20px}.set-row>label{display:block;font-weight:600;margin-bottom:6px}
+    select,input:not([type=checkbox]){min-height:44px;padding:8px 12px;border:1px solid var(--olv);border-radius:10px;background:var(--sf);color:inherit;font-size:14px}
+    input[type=range]{accent-color:var(--p);min-height:44px;width:min(280px,100%)}
+    input[type=color]{width:64px;height:44px;border:none;background:none;cursor:pointer;padding:0}
+    .swatch{display:inline-flex;width:44px;height:44px;border-radius:12px;vertical-align:middle;cursor:pointer;border:2px solid var(--olv)}
+    #rainbow.swatch{animation:hue var(--rainbow-dur) linear infinite}
+    @keyframes hue{to{filter:hue-rotate(360deg)}}
+    .btn{min-height:48px;padding:0 22px;border-radius:24px;border:1px solid var(--olv);background:var(--sc);color:var(--osc);font-size:14px;cursor:pointer}
+    .btn.primary{background:var(--p);color:var(--op);border:none}
+    .status-card{display:flex;gap:10px;align-items:center;border:1px solid var(--olv);border-radius:12px;padding:14px 16px;margin-bottom:10px;font-size:15px}
+    .log-entry{border:1px solid var(--olv);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+    .sha{display:inline-block;margin-top:6px;font-size:12px}
+    .toast{position:fixed;left:16px;bottom:16px;background:var(--p);color:var(--op);padding:14px 18px;border-radius:14px;box-shadow:0 4px 12px rgba(0,0,0,.25);z-index:60;font-size:14px;opacity:0;transform:translateY(8px);transition:.3s}
+    .toast.show{opacity:1;transform:none}
+    .hl{outline:3px solid var(--p);outline-offset:4px;transition:outline-color .8s}
+    kbd{border:1px solid var(--olv);border-radius:5px;padding:1px 5px;font-size:.9em}
+    @media(max-width:600px){
+      .layout{flex-direction:column}
+      nav.tabs{position:static;flex-direction:row;overflow-x:auto;width:100%;}
+      .tab{white-space:nowrap;border-left:none;border-bottom:4px solid transparent}
+      .tab[aria-selected=true]{border-bottom-color:var(--p)}
+      .panel{padding:16px 0}
+      header{padding:36px 16px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AWS Command Cockpit</h1>
+    <p>Every AWS CLI command rendered as a fully interactive Material Design 3 control.</p>
+  </header>
+  <main>
+    <div class="layout">
+      <nav class="tabs" role="tablist" aria-label="Site sections">
+        <button class="tab" role="tab" data-panel="services" aria-selected="true">Services</button>
+        <button class="tab" role="tab" data-panel="docs">Docs</button>
+        <button class="tab" role="tab" data-panel="changelog">Changelog</button>
+        <button class="tab" role="tab" data-panel="status">Status</button>
+        <button class="tab" role="tab" data-panel="settings">Settings</button>
+      </nav>
+      <section id="panel-services" class="panel active" role="tabpanel" aria-label="Services">
+        <div class="dl">
+          <h2 style="text-align:left">Download</h2>
+          <a href="#" id="dl-btn" class="btn-dl">&#x2b07 Download Installer</a>
+          <p class="note">The download link activates once a verified release exists.</p>
+          <p class="note">Unsigned installer. Windows may show a SmartScreen warning.</p>
+        </div>
+        <h2>Features</h2>
+        <div class="grid" id="features">
+          <div class="card" id="feat-schema"><h3>Schema-Driven Builder</h3><p>Every AWS service parameter becomes its natural control type.</p></div>
+          <div class="card" id="feat-array"><h3>Array Parameter Dialogs</h3><p>Anchored dialogs with searchable lists and bulk actions.</p></div>
+          <div class="card" id="feat-profiles"><h3>Profiles &amp; Credentials</h3><p>Guided profile editor backed by real ~/.aws files.</p></div>
+          <div class="card" id="feat-streamed"><h3>Streamed Execution</h3><p>Bundled portable aws-cli v2 with formatted output.</p></div>
+          <div class="card" id="feat-m3"><h3>Material Design 3</h3><p>Full conformance with per-element appearance editing.</p></div>
+          <div class="card" id="feat-palette"><h3>Command Palette</h3><p>Ctrl+Shift+F teleports to every control and setting.</p></div>
+          <div class="card" id="feat-tabs"><h3>Tabbed Navigation</h3><p>Dock to any edge with pinning, grouping, discovery searches.</p></div>
+          <div class="card" id="feat-school"><h3>School Mode</h3><p>One shared switch hides playful capabilities everywhere.</p></div>
+          <div class="card" id="feat-dimsum"><h3>Dim Sum Surprise</h3><p>A 10% startup chance shows a dish from the public catalog.</p></div>
+          <div class="card" id="feat-tts"><h3>TTS Narrator</h3><p>Spoken events with per-language voice pickers and pitch.</p></div>
+          <div class="card" id="feat-authenticator"><h3>Built-in Authenticator</h3><p>TOTP codes with QR pairing and RFC 6238 vectors.</p></div>
+          <div class="card" id="feat-regex"><h3>Regex Builder</h3><p>Anchored beside search bars with live capture groups.</p></div>
+          <div class="card" id="feat-ollama"><h3>Ollama Suite Manager</h3><p>Local model browser, chat, hardware-fit verdicts via HTTP API.</p></div>
+          <div class="card" id="feat-adhd"><h3>ADHD Modes</h3><p>Focus spotlight, low stimulation, time awareness, momentum.</p></div>
+        </div>
+      </section>
+      <section id="panel-docs" class="panel" role="tabpanel" aria-label="Docs">
+        <h2>Documentation</h2>
+        <ul style="margin-left:20px;line-height:2">
+          <li><b>Tabs</b> — switch sections; left-docked strip becomes scrollable on phones.</li>
+          <li><b>Palette</b> — press <kbd>Ctrl+Shift+F</kbd>, type to filter, Enter to jump.</li>
+          <li><b>Settings</b> — theme, fonts, seed colour, rainbow speed persist in this browser only.</li>
+          <li><b>Status</b> — build/release/Pages facts update with each site push.</li>
+        </ul>
+      </section>
+      <section id="panel-changelog" class="panel" role="tabpanel" aria-label="Changelog">
+        <h2>Changelog</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+          <select id="cl-month" aria-label="Filter by month"></select>
+          <input id="cl-q" placeholder="Search entries…" aria-label="Search changelog" style="flex:1;min-width:160px">
+          <label style="display:flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" id="cl-re"> Regex</label>
+        </div>
+        <div id="cl-list"></div>
+      </section>
+      <section id="panel-status" class="panel" role="tabpanel" aria-label="Status">
+        <h2>Status</h2>
+        <div class="status-card">⏳ <span><b>Build:</b> pending first CI run</span></div>
+        <div class="status-card">📦 <span><b>Release:</b> not yet published</span></div>
+        <div class="status-card">🚀 <span><b>Pages:</b> deploying on next push</span></div>
+        <p class="note">Last updated at page load: <span id="built-at"></span></p>
+      </section>
+      <section id="panel-settings" class="panel" role="tabpanel" aria-label="Settings">
+        <h2>Settings</h2>
+        <div class="set-row"><label for="theme-sel">Theme</label>
+          <select id="theme-sel"><option value="light">Light</option><option value="dark">Dark</option></select></div>
+        <div class="set-row"><label for="font-sel">Font family</label>
+          <select id="font-sel"><option>'Segoe UI', Roboto, sans-serif</option><option>Georgia, serif</option><option>'Courier New', monospace</option><option>Verdana, sans-serif</option></select></div>
+        <div class="set-row"><label for="fs-range">Font size: <span id="fs-val">16</span>px</label>
+          <input id="fs-range" type="range" min="13" max="22" value="16"></div>
+        <div class="set-row"><label for="seed-colour">Seed colour</label>
+          <input id="seed-colour" type="color" value="#6750a4" aria-label="Seed colour spectrum picker"></div>
+        <div class="set-row"><label id="rb-lbl" for="rainbow">Rainbow accent (animated)</label><br>
+          <span id="rainbow" class="swatch" role="checkbox" aria-checked="false" aria-labelledby="rb-lbl" tabindex="0"></span>
+          <input id="rb-speed" type="range" min="4" max="30" value="12" aria-label="Rainbow cycle seconds" style="width:auto;margin-left:12px">
+          <span id="rb-val" style="margin-left:6px">12s</span></div>
+        <button class="btn primary" id="reset-set">Reset to defaults</button>
+      </section>
+    </div>
+  </main>
+  <footer>AWS Command Cockpit &middot; Ding-Ding Projects &middot; MIT License</footer>
+  <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="pal-card">
+      <input id="pal-input" placeholder="Type to search…" aria-label="Command palette search">
+      <div class="pal-list" id="pal-list"></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+  const $=id=>document.getElementById(id);
+  function showPanel(name){if(!name||!$('panel-'+name))name='services';document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.panel===name));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));try{history.replaceState(null,'','#'+name);}catch(e){}}
+  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>showPanel(t.dataset.panel));
+  showPanel(location.hash.slice(1));
+  function goTo(id){const el=$(id);if(!el)return;const panel=el.closest('.panel');if(panel&&!panel.classList.contains('active'))showPanel(panel.id.replace('panel-',''));el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.add('hl');setTimeout(()=>el.classList.remove('hl'),1200);}
+  const palItems=[];document.querySelectorAll('#features .card').forEach(c=>palItems.push({label:c.querySelector('h3').textContent,target:c.id}));
+  ['services','docs','changelog','status','settings'].forEach(p=>palItems.push({label:p.charAt(0).toUpperCase()+p.slice(1)+' section',target:'panel-'+p}));
+  [['theme-sel','Theme setting'],['font-sel','Font family setting'],['fs-range','Font size setting'],['seed-colour','Seed colour setting'],['rainbow','Rainbow accent setting'],['reset-set','Reset settings']].forEach(([i,l])=>palItems.push({label:l,target:i}));
+  let palOpen=false;
+  function renderPal(q){q=(q||'').toLowerCase();const list=$('pal-list');list.innerHTML='';const hits=palItems.filter(x=>x.label.toLowerCase().includes(q));hits.forEach(x=>{const b=document.createElement('button');b.className='pal-item';b.textContent=x.label;b.onclick=()=>{closePal();goTo(x.target);};list.appendChild(b);});if(!hits.length)list.innerHTML='<div style="padding:16px;color:var(--osv)">No matches</div>';}
+  function openPal(){palOpen=true;$('palette').classList.add('open');renderPal('');$('pal-input').value='';$('pal-input').focus();}
+  function closePal(){palOpen=false;$('palette').classList.remove('open');}
+  $('palette').addEventListener('click',e=>{if(e.target===$('palette'))closePal();});
+  $('pal-input').oninput=e=>renderPal(e.target.value);
+  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();palOpen?closePal():openPal();}else if(e.key==='Escape'&&palOpen)closePal();});
+  const DEFAULTS={theme:'light',font:"'Segoe UI', Roboto, sans-serif",fs:16,seed:'#6750a4',rainbow:false,speed:12};
+  const KEY='acc-site-settings';
+  function setRainbow(on){const rb=$('rainbow');rb.setAttribute('aria-checked',String(on));rb.style.background=on?'conic-gradient(red,#ff0,lime,cyan,blue,magenta,red)':DEFAULTS.seed;}
+  function setSeed(hex){document.documentElement.style.setProperty('--p',hex);if($('rainbow').getAttribute('aria-checked')!=='true'){$('rainbow').style.background=hex;}document.querySelector('meta[name=theme-color]').setAttribute('content',hex);}
+  function applySet(s){
+    $('theme-sel').value=s.theme;$('font-sel').value=s.font;$('fs-range').value=s.fs;$('fs-val').textContent=s.fs;
+    $('seed-colour').value=s.seed;setSeed(s.seed);
+    $('rb-speed').value=s.speed;$('rb-val').textContent=s.speed+'s';
+    document.documentElement.style.setProperty('--rainbow-dur',s.speed+'s');
+    document.body.style.background=s.theme==='dark'?'#1c1b1f':'var(--bg)';
+    document.body.style.color=s.theme==='dark'?'#e6e1e5':'var(--os)';
+    setRainbow(s.rainbow);
+    localStorage.setItem(KEY,JSON.stringify(s));
+  }
+  function current(){return{theme:$('theme-sel').value,font:$('font-sel').value,fs:+$('fs-range').value,seed:$('seed-colour').value,rainbow:$('rainbow').getAttribute('aria-checked')==='true',speed:+$('rb-speed').value};}
+  $('rainbow').onclick=()=>{applySet({...current(),rainbow:!current().rainbow});};
+  $('rainbow').onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();$('rainbow').click();}};
+  $('theme-sel').onchange=$('font-sel').onchange=()=>applySet(current());
+  $('fs-range').oninput=e=>{$('fs-val').textContent=e.target.value;document.documentElement.style.fontSize=e.target.value+'px';saveOnly();};
+  $('seed-colour').oninput=e=>{setSeed(e.target.value);saveOnly();};
+  $('rb-speed').oninput=e=>{$('rb-val').textContent=e.target.value+'s';document.documentElement.style.setProperty('--rainbow-dur',e.target.value+'s');saveOnly();};
+  function saveOnly(){localStorage.setItem(KEY,JSON.stringify(current()));}
+  $('reset-set').onclick=()=>{document.documentElement.style.fontSize='16px';applySet(DEFAULTS);};
+  try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');applySet({...DEFAULTS,...saved});}catch(e){applySet(DEFAULTS);}
+  $('built-at').textContent=new Date().toISOString().replace('T',' ').slice(0,19)+' UTC (page load)';
+  const LOG=[{ver:'v0.1.0',date:'2026-08-01',month:'2026-08',title:'Initial public landing site',body:'First published page: feature overview, download notice, OG embed tags.',sha:'0000000000000000000000000000000000000000'}];
+  const months=[...new Set(LOG.map(l=>l.month))];const sel=$('cl-month');sel.innerHTML='<option value="">All months</option>'+months.map(m=>`<option>${m}</option>`).join('');
+  function renderLog(){const q=$('cl-q').value,m=$('cl-month').value,reOn=$('cl-re').checked;let rx=null;if(reOn&&q){try{rx=new RegExp(q,'i');}catch(err){rx=null;}}
+    const matches=LOG.filter(l=>(!m||l.month===m)&&(!q||(rx?rx.test(l.title+' '+l.body):(l.title+' '+l.body).toLowerCase().includes(q.toLowerCase()))));
+    $('cl-list').innerHTML=matches.map(l=>`<article class="log-entry"><h3>${l.ver} — ${l.title}</h3><time>${l.date}</time><p>${l.body}</p><a class="sha" href="https://github.com/Ding-Ding-Projects/aws-command-cockpit/commit/${l.sha}">commit ${l.sha.slice(0,7)}</a></article>`).join('')||'<p>No matching entries.</p>';
+  }
+  sel.onchange=$('cl-q').oninput=$('cl-re').onchange=renderLog;renderLog();
+  if(Math.random()<0.1){const dishes=['Har Gow · 蝦餃','Siu Mai · 燒賣','Cheung Fun · 腸粉','Spring Roll · 春捲'];const t=$('toast');t.textContent='🥟 '+dishes[Math.floor(Math.random()*dishes.length)];requestAnimationFrame(()=>t.classList.add('show'));setTimeout(()=>t.classList.remove('show'),4000);}
+  </script>
+</body>
+</html>
