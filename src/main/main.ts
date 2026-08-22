@@ -79,9 +79,14 @@ let mainWindow: BrowserWindow | null = null;
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
-    height: 860,
-    minWidth: 800,
+    height: 800,
+    minWidth: 900,
     minHeight: 600,
+    show: false,
+    frame: false,
+    titleBarStyle: 'hidden',
+    backgroundColor: '#141218',
+    ...(process.platform === 'darwin' ? { vibrancy: 'under-window' as const } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -89,8 +94,23 @@ function createWindow(): void {
     },
     title: 'AWS Command Cockpit',
   });
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show();
+  });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 }
+
+ipcMain.on('window-control', (_event, action: unknown) => {
+  if (!mainWindow) return;
+  if (action === 'minimize') mainWindow.minimize();
+  else if (action === 'maximize') {
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  } else if (action === 'close') mainWindow.close();
+});
 
 app.whenReady().then(() => {
   createWindow();

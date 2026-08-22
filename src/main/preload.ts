@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { AppSettings, ExecutionRequest, ExecutionResult, ProfileRecord, HistoryRecord, AwsConfigProfile, AwsCredentialsProfile, AwsFileReadResult } from '../shared/types';
 
 contextBridge.exposeInMainWorld('cockpitApi', {
+  windowControl: (action: 'minimize' | 'maximize' | 'close') => ipcRenderer.send('window-control', action),
   getSpecs: () => ipcRenderer.invoke('get-specs'),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   saveSettings: (s: AppSettings) => ipcRenderer.invoke('save-settings', s),
@@ -16,3 +17,30 @@ contextBridge.exposeInMainWorld('cockpitApi', {
   readAwsCredentials: (): Promise<AwsFileReadResult> => ipcRenderer.invoke('read-aws-credentials'),
   writeAwsCredentials: (profiles: AwsCredentialsProfile[]) => ipcRenderer.invoke('write-aws-credentials', profiles),
 });
+
+function hideStartupSplash(): void {
+  const splash = document.getElementById('startup-splash');
+  if (splash) splash.remove();
+}
+
+function watchRendererInitialization(): void {
+  const root = document.getElementById('app-root');
+  if (!root) return;
+  if (root.childElementCount > 0) {
+    hideStartupSplash();
+    return;
+  }
+  const observer = new MutationObserver(() => {
+    if (root.childElementCount > 0) {
+      observer.disconnect();
+      hideStartupSplash();
+    }
+  });
+  observer.observe(root, { childList: true });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', watchRendererInitialization);
+} else {
+  watchRendererInitialization();
+}
