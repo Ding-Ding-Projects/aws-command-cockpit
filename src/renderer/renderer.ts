@@ -65,6 +65,170 @@ const RFC6238_VECTORS: ReadonlyArray<{secretHex:string; time:number; code:string
 const AWS_REGIONS = ['af-south-1','ap-east-1','ap-east-2','ap-northeast-1','ap-northeast-2','ap-northeast-3','ap-south-1','ap-south-2','ap-southeast-1','ap-southeast-2','ap-southeast-3','ap-southeast-4','ca-central-1','ca-west-1','eu-central-1','eu-central-2','eu-north-1','eu-south-1','eu-south-2','eu-west-1','eu-west-2','eu-west-3','il-central-1','me-central-1','me-south-1','sa-east-1','us-east-1','us-east-2','us-west-1','us-west-2'];
 const CLI_OUTPUT_FORMATS = ['json', 'table', 'text', 'yaml', 'yaml-stream'] as const;
 
+interface CommandExecutionState {
+  result?: ExecutionResult;
+  filtered?: unknown;
+  rows?: Array<Record<string, unknown>>;
+  nextToken?: string;
+  outputFormat: 'json' | 'table' | 'raw';
+  sortKey?: string;
+  sortDirection: 1 | -1;
+}
+
+const commandExecutionStates = new Map<string, CommandExecutionState>();
+const ERROR_SUGGESTIONS: ReadonlyArray<[RegExp, string]> = [
+  [/ExpiredToken|TokenExpired/i, 'Refresh credentials, then run again. If using SSO, run: aws sso login'],
+  [/AccessDenied|UnauthorizedOperation|Forbidden/i, 'Check the selected profile and IAM permissions for this operation.'],
+  [/NoCredentialProviders|CredentialsProviderError|UnableToLocateCredentials/i, 'Select a configured profile, or add credentials in the Credentials tab.'],
+  [/ValidationException|ParameterValidationFailed|InvalidParameter/i, 'Review highlighted required fields and value formats before retrying.'],
+  [/ResourceNotFoundException|NoSuchEntity|NotFound/i, 'Confirm the resource identifier exists in the selected region/account.'],
+  [/ThrottlingException|TooManyRequests|LimitExceeded/i, 'Wait briefly, reduce page size, or retry after backoff.'],
+  [/OptInRequired|SubscriptionRequired/i, 'Enable the service for this account before using the operation.'],
+];
+
+function normalizeCommandValues(raw: unknown): Record<string, unknown> {
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as Record<string, unknown>) } : {};
+}
+
+function buildExecutionArgs(spec: AwsCommandSpec, rawValues: unknown): string[] {
+  const values = { ...normalizeCommandValues(rawValues) };
+  const args = ['--output', 'json'];
+  const profile = typeof values.profile === 'string' && values.profile.trim() ? values.profile.trim() : process.env.AWS_PROFILE;
+  const region = typeof values.region === 'string' && values.region.trim() ? values.region.trim() : undefined;
+  if (profile) args.push('--profile', profile);
+  if (region) args.push('--region', region);
+  const hasNativeField = (id:string):boolean => spec.fields.some(field => field.id === id);
+  if (!hasNativeField('dryRun') && spec.destructive && values.dryRun === true) args.push('--dry-run');
+  if (typeof values.query === 'string' && values.query.trim()) args.push('--query', values.query.trim());
+  if (values.autoPaginate === false && !hasNativeField('noPaginate')) args.push('--no-auto-paginate');
+  const pageSize = Number(values.pageSize);
+  const nativeSize = spec.fields.find(field => ['maxItems','maxResults','limit','pageSize','maxRecords','cliMaxItems'].includes(field.id));
+  if (Number.isFinite(pageSize) && pageSize > 0 && (!nativeSize || values[nativeSize.id] === undefined)) {
+    args.push(nativeSize?.cli ?? '--max-items', String(Math.trunc(pageSize)));
+  }
+  if (typeof values.startingToken === 'string' && values.startingToken.trim() && !hasNativeField('nextToken')) {
+    args.push('--starting-token', values.startingToken.trim());
+  }
+  for (const field of spec.fields) {
+    if (['region','profile'].includes(field.id)) continue;
+    if ((field.id === 'query' && typeof values.query === 'string' && values.query.trim())
+      || (field.id === 'noPaginate' && values.autoPaginate === false)
+      || (field.id === 'dryRun' && !hasNativeField(field.id) && spec.destructive && values.dryRun !== true)) continue;
+    const value = values[field.id];
+    if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) continue;
+    if (field.control === 'switch') { if (value === true) args.push(field.cli); continue; }
+    if (!field.cli) { if (field.id === 'sourcePath') args.push(String(value)); else if (field.id === 'destinationUri') args.push(String(value)); continue; }
+    if (Array.isArray(value)) args.push(field.cli, ...value.map(String));
+    else args.push(field.cli, String(value));
+  }
+  return args;
+}
+
+function renderCommandLine(parts: string[]): DocumentFragment {
+  const fragment = document.createDocumentFragment();
+  parts.forEach((part, index) => {
+    if (index > 0) fragment.appendChild(document.createTextNode(' '));
+    const span = document.createElement('span');
+    span.textContent = part;
+    if (index === 0) span.style.color = '#9a6700';
+    else if (/^--[a-z][a-z0-9-]*$/iu.test(part)) span.style.color = '#8250df';
+    else if (index <= (parts[1]?.split(/\s+/u).length ?? 0)) span.style.color = '#0550ae';
+    else span.style.color = '#116329';
+    fragment.appendChild(span);
+  });
+  return fragment;
+}
+
+function jmesPathLike(input:unknown, query:string):unknown {
+  if (!query.trim()) return input;
+  try {
+    const evaluate = (value:unknown, expression:string):unknown => {
+      if (!expression) return value;
+      const match = expression.match(/^([^.\[]*)(.*)$/u);
+      if (!match) return value;
+      const [, rawKey, rest] = match;
+      const key = rawKey.trim();
+      if (key === '*') return Array.isArray(value) ? value.flatMap(item => evaluate(item, rest.replace(/^\./u, ''))) : [];
+      if (Array.isArray(value)) return value.flatMap(item => evaluate(item, expression));
+      if (value && typeof value === 'object' && key) {
+        const child = (value as Record<string, unknown>)[key];
+        return evaluate(child, rest.replace(/^\./u, ''));
+      }
+      return undefined;
+    };
+    return evaluate(input, query.trim());
+  } catch {
+    return input;
+  }
+}
+
+function parseJsonLoose(text:string):unknown {
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
+function findFirstObjectArray(value:unknown, depth=0):Array<Record<string, unknown>> | undefined {
+  if (depth > 8) return undefined;
+  if (Array.isArray(value) && value.length && value.every(item => item && typeof item === 'object' && !Array.isArray(item))) return value as Array<Record<string, unknown>>;
+  if (Array.isArray(value)) { for (const item of value) { const found=findFirstObjectArray(item, depth+1); if(found)return found; } return []; }
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value as Record<string, unknown>)) { const found=findFirstObjectArray(child, depth+1); if(found)return found; }
+  }
+  return undefined;
+}
+
+function findPaginationToken(value:unknown, depth=0):string | undefined {
+  if (depth > 8 || !value || typeof value !== 'object') return undefined;
+  const record=value as Record<string, unknown>;
+  for(const [key,item] of Object.entries(record)){
+    if(/^(nexttoken|nextmarker|marker|position|paginationtoken)$/iu.test(key) && typeof item==='string' && item)return item;
+  }
+  for(const item of Object.values(record)){const found=findPaginationToken(item, depth+1); if(found)return found;}
+  return undefined;
+}
+
+function jsonValueNode(value:unknown, indent=''):HTMLElement {
+  const wrap=document.createElement('span');
+  const childIndent=indent+'  ';
+  if(value===null||typeof value==='boolean'){
+    const node=document.createElement('span');node.textContent=String(value);node.style.color='#8250df';wrap.appendChild(node);return wrap;
+  }
+  if(typeof value==='number'){const node=document.createElement('span');node.textContent=String(value);node.style.color='#953800';wrap.appendChild(node);return wrap;}
+  if(typeof value==='string'){const node=document.createElement('span');node.textContent=JSON.stringify(value);node.style.color='#116329';wrap.appendChild(node);return wrap;}
+  if(Array.isArray(value)){
+    if(!value.length){wrap.textContent='[]';return wrap;}
+    wrap.textContent='[\n';
+    value.forEach((item,index)=>{wrap.appendChild(document.createTextNode(childIndent));wrap.appendChild(jsonValueNode(item,childIndent));if(index<value.length-1)wrap.appendChild(document.createTextNode(','));wrap.appendChild(document.createTextNode('\n'));});
+    wrap.appendChild(document.createTextNode(indent+']'));return wrap;
+  }
+  if(typeof value==='object'){
+    const entries=Object.entries(value as Record<string,unknown>);
+    if(!entries.length){wrap.textContent='{}';return wrap;}
+    wrap.textContent='{\n';
+    entries.forEach(([key,item],index)=>{wrap.appendChild(document.createTextNode(childIndent));const keyNode=document.createElement('span');keyNode.textContent=JSON.stringify(key)+': ';keyNode.style.color='#0550ae';wrap.appendChild(keyNode);wrap.appendChild(jsonValueNode(item,childIndent));if(index<entries.length-1)wrap.appendChild(document.createTextNode(','));wrap.appendChild(document.createTextNode('\n'));});
+    wrap.appendChild(document.createTextNode(indent+'}'));return wrap;
+  }
+  wrap.textContent=String(value);return wrap;
+}
+
+function flattenRow(row:Record<string, unknown>, prefix='', depth=0):Record<string,string>{
+  const out:Record<string,string>={};
+  if(depth>4)return out;
+  for(const [key,value] of Object.entries(row)){
+    const label=prefix?`${prefix}.${key}`:key;
+    if(value&&typeof value==='object'&&!Array.isArray(value))Object.assign(out,flattenRow(value as Record<string,unknown>,label,depth+1));
+    else out[label]=Array.isArray(value)?value.map(String).join('; '):String(value ?? '');
+  }
+  return out;
+}
+
+function csvEscape(value:string):string { return /[",\r\n]/u.test(value)?'"'+value.replaceAll('"','""')+'"':value; }
+
+function rowsToCsv(rows:ReadonlyArray<Record<string, unknown>>):string {
+  const flat=rows.map(row=>flattenRow(row));
+  const columns=[...new Set(flat.flatMap(row=>Object.keys(row)))];
+  return [columns.map(csvEscape).join(','),...flat.map(row=>columns.map(column=>csvEscape(row[column]??'')).join(','))].join('\r\n');
+}
+
 function t(en: string, zhHant: string): string {
   switch (settings?.languageMode) {
     case 'zh-hk': return zhHant;
@@ -152,7 +316,7 @@ function buildConfigPanel(root:HTMLElement):void {
       rows.append(name);
       for(const [key,label,type] of fields){
         const input=el('input');input.type=type;input.value=String(profile[key] ?? '');input.setAttribute('aria-label',label);
-        input.oninput=()=>{(profile as unknown as Record<string,unknown>)[key]=input.value;};
+        input.oninput=()=>{(profile as unknown as Record<string|symbol,unknown>)[key]=input.value;};
         rows.append(input);
       }
       name.oninput=()=>{profile.name=name.value;};
@@ -190,7 +354,7 @@ function buildCredentialsPanel(root:HTMLElement):void {
         const reveal=el('button','tonal action','Reveal');
         reveal.setAttribute('aria-pressed','false');
         reveal.onclick=()=>{const showing=input.type==='text';input.type=showing?'password':'text';reveal.textContent=showing?'Reveal':'Hide';reveal.setAttribute('aria-pressed',String(!showing));};
-        input.oninput=()=>{(profile as unknown as Record<string,unknown>)[key]=input.value;};
+        input.oninput=()=>{(profile as unknown as Record<string|symbol,unknown>)[key]=input.value;};
         rows.append(input,reveal);
       }
       name.oninput=()=>{profile.name=name.value;};
@@ -503,18 +667,134 @@ function buildCommandsPanel(root:HTMLElement){
       card.appendChild(row);
     });
     const run=el('button','action',spec.destructive?t('Run destructive command','執行破壞性指令'):'Run');
-    run.onclick=async()=>{
-      if(spec.destructive&&!(await confirmDestructive('Confirm destructive command',commandValues[spec.id]?Object.keys(commandValues[spec.id]).length:0)))return;
-      try{
-        const result=await window.cockpitApi.executeCommand({specId:spec.id,values:commandValues[spec.id]??{}});
-        historyRecords.unshift({id:result.id,timestamp:new Date().toISOString(),request:{specId:spec.id,values:commandValues[spec.id]??{}},result});
-        notify(t('Command finished','指令完成'),result.commandLine.join(' '));
-        renderHistory();
-      }catch(err){notify(t('Command failed','指令失敗'),(err as Error).message);}
+    const executionState:CommandExecutionState={outputFormat:'json',sortDirection:1};
+    const preview=el('pre','command-preview');preview.setAttribute('aria-live','polite');preview.setAttribute('aria-label','Command line preview');
+    const queryInput=el('input');queryInput.type='text';queryInput.placeholder=t('JMESPath query','JMESPath 查詢');queryInput.setAttribute('aria-label','JMESPath query');
+    const pageSize=el('input');pageSize.type='number';pageSize.min='1';pageSize.step='1';pageSize.value='50';pageSize.setAttribute('aria-label','Page size');
+    const autoPaginate=el('input');autoPaginate.type='checkbox';autoPaginate.checked=true;autoPaginate.id=`auto-${spec.id}`;
+    const dryRunToggle=el('input');dryRunToggle.type='checkbox';dryRunToggle.id=`dry-run-${spec.id}`;
+    if(spec.fields.some(field=>field.id==='dryRun'))dryRunToggle.disabled=true;
+    const loadMore=el('button','tonal action','Load more');loadMore.hidden=true;
+    const outputFormat=el('select');outputFormat.setAttribute('aria-label','Output view');outputFormat.add(new Option('JSON','json'));outputFormat.add(new Option('Table','table'));outputFormat.add(new Option('Raw','raw'));
+    const copyJson=el('button','tonal action','Copy JSON');
+    const copyCsv=el('button','tonal action','Copy CSV');
+    const statusLine=el('p','execution-status');statusLine.setAttribute('aria-live','polite');
+    const errorCard=el('div','error-card');errorCard.setAttribute('role','alert');
+    const outputArea=el('div','command-output');outputArea.setAttribute('aria-live','polite');
+
+    const readValues=()=>normalizeCommandValues(commandValues[spec.id]);
+    const updatePreview=()=>{
+      const values=readValues();
+      values.query=queryInput.value.trim()||undefined;
+      values.pageSize=Number(pageSize.value)||undefined;
+      values.autoPaginate=autoPaginate.checked;
+      if(!spec.fields.some(field=>field.id==='dryRun'))values.dryRun=dryRunToggle.checked||undefined;
+      commandValues[spec.id]=values;
+      preview.innerHTML='';
+      preview.appendChild(renderCommandLine(['aws',...spec.service.split(/\s+/u),...buildExecutionArgs(spec,values).slice(4)]));
     };
-    card.appendChild(run);root.appendChild(card);
+
+    const renderOutput=()=>{
+      outputArea.innerHTML='';
+      const state=executionState;
+      if(state.outputFormat==='raw'){
+        const raw=el('pre','mono-output');raw.textContent=state.result?.stdout||state.result?.stderr||t('No output','沒有輸出');outputArea.appendChild(raw);return;
+      }
+      if(state.outputFormat==='table'){
+        const rows=state.rows??[];
+        if(!rows.length){outputArea.appendChild(el('p','',t('No table rows detected','未偵測到表格資料')));}
+        else{
+          const columns=[...new Set(rows.flatMap(row=>Object.keys(flattenRow(row))))].sort();
+          const table=document.createElement('table');table.className='data-table';
+          const head=document.createElement('thead');const headRow=document.createElement('tr');
+          columns.forEach(column=>{
+            const th=document.createElement('th');th.scope='col';th.textContent=column;th.tabIndex=0;
+            th.setAttribute('aria-sort',state.sortKey===column?(state.sortDirection===1?'ascending':'descending'):'none');
+            const activate=()=>{if(state.sortKey===column)state.sortDirection=state.sortDirection===1?-1:1;else{state.sortKey=column;state.sortDirection=1;}renderOutput();};
+            th.onclick=activate;th.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();activate();}};
+            headRow.appendChild(th);
+          });
+          head.appendChild(headRow);table.appendChild(head);
+          const body=document.createElement('tbody');
+          [...rows].sort((left,right)=>String(flattenRow(left)[state.sortKey??'']??'').localeCompare(String(flattenRow(right)[state.sortKey??'']??''))*state.sortDirection).forEach(source=>{
+            const flat=flattenRow(source);const tr=document.createElement('tr');
+            columns.forEach(column=>{tr.appendChild(document.createElement('td')).textContent=flat[column]??'';});body.appendChild(tr);
+          });
+          table.appendChild(body);outputArea.appendChild(table);
+        }
+      } else {
+        const pretty=el('pre','mono-output');pretty.appendChild(jsonValueNode(executionState.filtered ?? parseJsonLoose(executionState.result?.stdout ?? '')));outputArea.appendChild(pretty);
+      }
+    };
+
+    const showResult=(result:ExecutionResult)=>{
+      executionState.result=result;
+      const parsed=parseJsonLoose(result.stdout);
+      executionState.filtered=jmesPathLike(parsed,String(readValues().query??''));
+      executionState.rows=findFirstObjectArray(executionState.filtered)??[];
+      executionState.nextToken=findPaginationToken(executionState.filtered);
+      loadMore.hidden=!executionState.nextToken||autoPaginate.checked;
+      statusLine.textContent=`Profile ${result.context.profile} · Region ${result.context.region} · Exit ${result.exitCode} · ${result.durationMs} ms`;
+      errorCard.innerHTML='';
+      if(result.exitCode!==0){
+        const parsedError=parseJsonLoose(result.stderr) as Record<string,unknown>|undefined;
+        const code=[parsedError?.__type,parsedError?.Code,parsedError?.code].find(item=>typeof item==='string') as string|undefined;
+        const message=[parsedError?.Message,parsedError?.message,(result.stderr||result.stdout)].find(item=>typeof item==='string'&&item.trim()) as string;
+        errorCard.append(el('strong','',`${code??'AWS CLI error'}`),document.createElement('br'),el('span','',message));
+        for(const [pattern,suggestion] of ERROR_SUGGESTIONS){if(pattern.test(`${code??''} ${message}`)){errorCard.append(document.createElement('br'),el('span','',`Suggested fix: ${suggestion}`));break;}}
+      }
+      renderOutput();
+    };
+
+    const execute=async(continuationToken?:string)=>{
+      const values=readValues();
+      if(continuationToken!==undefined){
+        values.startingToken=continuationToken||undefined;
+      }
+      run.disabled=true;run.textContent=t('Running…','執行中…');
+      try{
+        const result=await window.cockpitApi.executeCommand({specId:spec.id,values});
+        historyRecords.unshift({id:result.id,timestamp:new Date().toISOString(),request:{specId:spec.id,values},result});
+        persist('historyRecords',historyRecords);
+        showResult(result);
+        notify(t(result.exitCode===0?'Command finished':'Command failed',result.exitCode===0?'指令完成':'指令失敗'),`${result.commandLine.join(' ')}`);
+        renderHistory();
+      }catch(err){
+        notify(t('Command failed','指令失敗'),(err as Error).message);
+        errorCard.innerHTML='';errorCard.append(el('strong','','Launcher error'),document.createElement('br'),el('span','',(err as Error).message),document.createElement('br'),el('span','','Suggested fix: confirm the bundled AWS CLI is available and the selected profile exists.'));
+      }finally{
+        run.disabled=false;run.textContent=spec.destructive?t('Run destructive command','執行破壞性指令'):'Run';
+      }
+    };
+
+    [queryInput,pageSize].forEach(control=>control.addEventListener('input',updatePreview));
+    autoPaginate.addEventListener('change',updatePreview);
+    dryRunToggle.addEventListener('change',updatePreview);
+    outputFormat.addEventListener('change',()=>{executionState.outputFormat=outputFormat.value as CommandExecutionState['outputFormat'];renderOutput();});
+    loadMore.onclick=()=>void execute(executionState.nextToken);
+    copyJson.onclick=()=>void navigator.clipboard.writeText(JSON.stringify(executionState.filtered??parseJsonLoose(executionState.result?.stdout??''),null,2));
+    copyCsv.onclick=()=>void navigator.clipboard.writeText(rowsToCsv(executionState.rows??[]));
+    run.onclick=async()=>{
+      if(spec.destructive&&!(await confirmDestructive('Confirm destructive command',Object.keys(readValues()).length)))return;
+      await execute();
+    };
+
+    const controls=el('section','card execution-controls');controls.append(
+      el('h2','',t('Command preview','指令預覽')),preview,
+      el('h3','',t('Query & pagination','查詢與分頁')),
+      el('label','','JMESPath'),queryInput,
+      el('label','','Page size'),pageSize,
+      Object.assign(document.createElement('label'),{htmlFor:autoPaginate.id,textContent:'Auto-paginate'}),autoPaginate,
+    );
+    if(spec.destructive)controls.append(Object.assign(document.createElement('label'),{htmlFor:dryRunToggle.id,textContent:'CLI dry-run'}),dryRunToggle);
+    const outputControls=el('div','field-row');outputControls.append(outputFormat,copyJson,copyCsv,loadMore);
+    controls.append(el('h3','',t('Output','輸出')),outputControls,statusLine,errorCard,outputArea);
+    card.appendChild(run);
+    card.appendChild(controls);
+    root.appendChild(card);
   });
 }
+
 
 function buildCliSettings(root:HTMLElement):void {
   if(!root)return;

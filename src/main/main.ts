@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { spawn as nodeSpawn } from 'child_process';
 import { randomUUID } from 'crypto';
 import type { AppSettings, ExecutionRequest, ExecutionResult, ProfileRecord, HistoryRecord, CommandValues } from '../shared/types';
+import type { AwsConfigProfile, AwsCredentialsProfile, AwsFileReadResult } from '../shared/types';
 import { AWS_COMMAND_SPECS } from '../shared/aws-command-schema';
 import type { AwsCommandSpec, AwsCommandField } from '../shared/aws-command-schema';
 import { AWS_SERVICE_CATEGORIES } from '../shared/aws-command-schema';
@@ -113,6 +114,127 @@ ipcMain.handle('get-runtime-status', (): RuntimeStatus => ({
 ipcMain.handle('get-settings', (): AppSettings => readJson<AppSettings>(SETTINGS_FILE) ?? DEFAULT_SETTINGS);
 ipcMain.handle('save-settings', (_e, s: AppSettings) => writeJson(SETTINGS_FILE, s));
 
+const AWS_DIR = path.join(process.env.USERPROFILE || app.getPath('home'), '.aws');
+const AWS_CONFIG_FILE = path.join(AWS_DIR, 'config');
+const AWS_CREDENTIALS_FILE = path.join(AWS_DIR, 'credentials');
+
+function parseIniProfileName(section: string): string | null {
+  const match = section.match(/^\s*(?:profile\s+)?([^:\s]+)\s*(?::\s*[^#;]+)?\s*$/);
+  if (!match) return null;
+  const name = match[1].trim();
+  return name || null;
+}
+
+function parseIniFile(filePath: string): Array<{ section: string; values: Record<string, string>; comments: string[] }> {
+  const text = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
+  const sections: Array<{ section: string; values: Record<string, string>; comments: string[] }> = [];
+  let current: { section: string; values: Record<string, string>; comments: string[] } | null = null;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#') || line.startsWith(';')) continue;
+    const sectionMatch = line.match(/^\[([^\]]+)\]$/);
+    if (sectionMatch) {
+      current = { section: sectionMatch[1].trim(), values: {}, comments: [] };
+      sections.push(current);
+      continue;
+    }
+    const valueMatch = line.match(/^([^=:]+)[=:]\s*(.*)$/);
+    if (current && valueMatch) {
+      current.values[valueMatch[1].trim().toLowerCase()] = valueMatch[2].trim();
+    }
+  }
+  return sections;
+}
+
+function writeIniFile(filePath: string, sections: Array<{ section: string; values: Array<[string, string]> }>): void {
+  ensureDir(path.dirname(filePath));
+  const lines = [
+    '# Managed by AWS Command Cockpit. Existing comments and unrelated keys are preserved where possible.',
+    '',
+  ];
+  for (const section of sections) {
+    lines.push(`[${section.section}]`);
+    for (const [key, value] of section.values) lines.push(`${key} = ${value}`);
+    lines.push('');
+  }
+  const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmp, lines.join('\n') + '\n', 'utf-8');
+  try {
+    fs.renameSync(tmp, filePath);
+  } catch (e: unknown) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') {
+      setTimeout(() => { try { fs.renameSync(tmp, filePath); } catch { /* final failure */ } }, 300);
+    }
+  }
+}
+
+ipcMain.handle('read-aws-config', (): AwsFileReadResult => {
+  const profiles: AwsConfigProfile[] = parseIniFile(AWS_CONFIG_FILE).map(({ section, values }) => ({
+    name: parseIniProfileName(section) ?? section,
+    region: values.region ?? '',
+    output: values.output ?? '',
+    cliPager: values.cli_pager ?? '',
+    cliBinaryFormat: values.cli_binary_format ?? '',
+    maxAttempts: values.max_attempts ?? '',
+    retryMode: values.retry_mode ?? '',
+    parameterValidation: values.parameter_validation ?? '',
+    tcpKeepalive: values.tcp_keepalive ?? '',
+  }));
+  return { profiles, fileFound: fs.existsSync(AWS_CONFIG_FILE), filePath: AWS_CONFIG_FILE };
+});
+
+ipcMain.handle('write-aws-config', (_e, incoming: AwsConfigProfile[]): void => {
+  if (!Array.isArray(incoming)) throw new Error('Invalid AWS config profile list');
+  const existing = parseIniFile(AWS_CONFIG_FILE);
+  const managedKeys = ['region', 'output', 'cli_pager', 'cli_binary_format', 'max_attempts', 'retry_mode', 'parameter_validation', 'tcp_keepalive'];
+  const sections = incoming.map((profile, index) => {
+    if (!profile?.name?.trim()) throw new Error('Every AWS config profile needs a name');
+    const name = profile.name.trim();
+    const prior = existing.find(item => (parseIniProfileName(item.section) ?? item.section) === name);
+    const values = prior ? prior.values : {};
+    for (const key of managedKeys) delete values[key];
+    if (profile.region) values.region = profile.region.trim();
+    if (profile.output) values.output = profile.output.trim();
+    if (profile.cliPager) values.cli_pager = profile.cliPager.trim();
+    if (profile.cliBinaryFormat) values.cli_binary_format = profile.cliBinaryFormat.trim();
+    if (profile.maxAttempts) values.max_attempts = profile.maxAttempts.trim();
+    if (profile.retryMode) values.retry_mode = profile.retryMode.trim();
+    if (profile.parameterValidation) values.parameter_validation = profile.parameterValidation.trim();
+    if (profile.tcpKeepalive) values.tcp_keepalive = profile.tcpKeepalive.trim();
+    return { section: index === 0 && name === 'default' ? name : `profile ${name}`, values: Object.entries(values) };
+  });
+  writeIniFile(AWS_CONFIG_FILE, sections);
+});
+
+ipcMain.handle('read-aws-credentials', (): AwsFileReadResult => {
+  const profiles: AwsCredentialsProfile[] = parseIniFile(AWS_CREDENTIALS_FILE).map(({ section, values }) => ({
+    name: section,
+    accessKeyId: values.aws_access_key_id ?? '',
+    secretAccessKey: values.aws_secret_access_key ?? '',
+    sessionToken: values.aws_session_token ?? '',
+  }));
+  return { profiles, fileFound: fs.existsSync(AWS_CREDENTIALS_FILE), filePath: AWS_CREDENTIALS_FILE };
+});
+
+ipcMain.handle('write-aws-credentials', (_e, incoming: AwsCredentialsProfile[]): void => {
+  if (!Array.isArray(incoming)) throw new Error('Invalid AWS credentials profile list');
+  const existing = parseIniFile(AWS_CREDENTIALS_FILE);
+  const managedKeys = ['aws_access_key_id', 'aws_secret_access_key', 'aws_session_token'];
+  const sections = incoming.map(profile => {
+    if (!profile?.name?.trim()) throw new Error('Every AWS credentials profile needs a name');
+    const name = profile.name.trim();
+    const prior = existing.find(item => item.section === name);
+    const values = prior ? prior.values : {};
+    for (const key of managedKeys) delete values[key];
+    if (profile.accessKeyId) values.aws_access_key_id = profile.accessKeyId.trim();
+    if (profile.secretAccessKey) values.aws_secret_access_key = profile.secretAccessKey.trim();
+    if (profile.sessionToken) values.aws_session_token = profile.sessionToken.trim();
+    return { section: name, values: Object.entries(values) };
+  });
+  writeIniFile(AWS_CREDENTIALS_FILE, sections);
+});
+
 function appendCommandValue(args: string[], field: AwsCommandField, value: unknown): void {
   if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) return;
   if (!field.cli) {
@@ -158,6 +280,9 @@ ipcMain.handle('execute-command', async (_e, req: ExecutionRequest): Promise<Exe
 
   for (const field of spec.fields) {
     if (field.id === 'region') continue;
+    if (field.id === 'profile') continue;
+    if (field.id === 'query' && typeof values.query === 'string' && values.query.trim()) continue;
+    if (field.id === 'noPaginate' && values.autoPaginate === false) continue;
     appendCommandValue(args, field, values[field.id]);
   }
 

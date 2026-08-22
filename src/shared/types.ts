@@ -57,6 +57,31 @@ export interface ProfileRecord {
   outputFormat: 'json' | 'table' | 'text' | 'yaml';
 }
 
+export interface AwsConfigProfile {
+  name: string;
+  region: string;
+  output: string;
+  cliPager: string;
+  cliBinaryFormat: string;
+  maxAttempts: string;
+  retryMode: string;
+  parameterValidation: string;
+  tcpKeepalive: string;
+}
+
+export interface AwsCredentialsProfile {
+  name: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  sessionToken: string;
+}
+
+export interface AwsFileReadResult {
+  profiles: AwsConfigProfile[] | AwsCredentialsProfile[];
+  fileFound: boolean;
+  filePath: string;
+}
+
 export interface HistoryRecord {
   id: string;
   timestamp: string;
