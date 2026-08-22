@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node node_modules/electron/install.js
+          if (-not (Test-Path "node_modules/electron/dist/electron.exe")) {
+            Write-Error "Electron binary not found after install"
+            exit 1
+          }
+
+      - name: Build application
+        shell: pwsh
+        run: |
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package Squirrel installer
+        shell: pwsh
+        run: |
+          npx electron-builder --win squirrel --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify unsigned artifacts exist
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -Path dist/squirrel-windows,release -Recurse -Filter "Setup*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $setup) {
+            Write-Error "No setup executable found"
+            exit 1
+          }
+          Write-Host "Setup exe: $($setup.FullName) size=$($setup.Length)"
+
+      - name: Create tag and publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $sha = git rev-parse --short HEAD
+          $tag = "v$version-build.$sha"
+          git tag $tag
+          git push origin $tag
+
+          $setupExe = Get-ChildItem -Path dist/squirrel-windows,release -Recurse -Filter "Setup*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $setupExe) { Write-Error "No Setup.exe found"; exit 1 }
+          $releasesFile = Get-ChildItem -Path dist/squirrel-windows,release -Recurse -Filter "RELEASES" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $nupkg = Get-ChildItem -Path dist/squirrel-windows,release -Recurse -Filter "*.nupkg" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $sha256 = (Get-FileHash $setupExe.FullName -Algorithm SHA256).Hash.ToLower()
+
+          $notes = @"
+          ## AWS Command Cockpit Build
+
+          - **Version:** $version
+          - **Commit:** $(git rev-parse HEAD)
+          - **Setup.exe SHA-256:** ``$sha256``
+
+          This is an **unsigned** Squirrel.Windows installer. Windows may show a SmartScreen warning.
+          "@
+
+          gh release create $tag --title "$tag AWS Command Cockpit" --notes $notes --latest
+          gh release upload $tag $setupExe.FullName $releasesFile.FullName $nupkg.FullName
+
+      - name: Deploy GitHub Pages site
+        uses: peaceiris/actions-gh-pages@v4
+        if: success()
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
