@@ -101,7 +101,7 @@ ipcMain.handle('save-settings', (_e, s: AppSettings) => writeJson(SETTINGS_FILE,
 ipcMain.handle('execute-command', async (_e, req: ExecutionRequest): Promise<ExecutionResult> => {
   const spec = AWS_COMMAND_SPECS.find(s => s.id === req.specId);
   if (!spec) throw new Error(`Unknown command spec: ${req.specId}`);
-  const args = buildArgs(spec, req.values);
+  const args = ['--output', 'json'];
   const startedAt = new Date().toISOString();
   const startMs = Date.now();
   return new Promise<ExecutionResult>((resolve, reject) => {
@@ -114,7 +114,7 @@ ipcMain.handle('execute-command', async (_e, req: ExecutionRequest): Promise<Exe
     proc.on('close', (code) => {
       resolve({
         id: randomUUID(),
-        commandLine: ['aws', system args],
+        commandLine: ['aws', ...args],
         exitCode: code ?? -1,
         stdout,
         stderr,
