@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta property="og:title" content="AWS Command Cockpit">
+  <meta property="og:description" content="AWS CLI with full Material Design 3 GUI controls.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ding-ding-projects.github.io/aws-command-cockpit/">
+  <meta property="og:image" content="https://ding-ding-projects.github.io/aws-command-cockpit/social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AWS Command Cockpit desktop application interface.">
+  <meta property="og:site_name" content="AWS Command Cockpit">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#6750a4">
+  <title>AWS Command Cockpit</title>
+  <style>
+    :root{--p:#6750a4;--op:#fff;--pc:#eaddff;--opc:#21005d;--s:#625b71;--sc:#e8def8;--osc:#1d192b;--sf:#fef7ff;--os:#1d1b20;--osv:#49454f;--ol:#79747e;--olv:#cac4d0;--bg:#fef7ff}
+    *{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--os);min-height:100vh}
+    header{background:var(--p);color:var(--op);padding:48px 24px;text-align:center}header h1{font-size:clamp(28px,5vw,42px)}header p{font-size:clamp(14px,2vw,18px);opacity:.85;max-width:600px;margin:12px auto 0}
+    main{max-width:800px;margin:0 auto;padding:24px}section{margin-bottom:40px}h2{font-size:22px;border-bottom:2px solid var(--p);padding-bottom:8px;margin-bottom:16px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.card{border:1px solid var(--olv);border-radius:12px;padding:16px;box-shadow:0 3px 6px rgba(0,0,0,.15)}.card h3{font-size:15px;color:var(--p);margin-bottom:8px}.card p{font-size:13px;color:var(--osv);line-height:1.5}
+    .dl{text-align:center;padding:32px 0}.btn-dl{display:inline-flex;background:var(--p);color:var(--op);border:none;border-radius:24px;padding:14px 32px;font-size:16px;font-weight:600;text-decoration:none;box-shadow:0 3px 6px rgba(0,0,0,.15)}
+    .note{font-size:12px;color:var(--osv);margin-top:8px}footer{text-align:center;font-size:12px;color:var(--ol);padding:24px;border-top:1px solid var(--olv)}
+    @media(max-width:400px){header{padding:32px 16px}.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AWS Command Cockpit</h1>
+    <p>Every AWS CLI command rendered as a fully interactive Material Design 3 control.</p>
+  </header>
+  <main>
+    <section class="dl">
+      <h2>Download</h2>
+      <a href="#" id="dl-btn" class="btn-dl">&#x2b07 Download Installer</a>
+      <p class="note">The download link activates once a verified release exists.</p>
+      <p class="note">Unsigned installer. Windows may show a SmartScreen warning.</p>
+    </section>
+    <section>
+      <h2>Features</h2>
+      <div class="grid">
+        <div class="card"><h3>Schema-Driven Builder</h3><p>Every AWS service parameter becomes its natural control type.</p></div>
+        <div class="card"><h3>Array Parameter Dialogs</h3><p>Array arguments open anchored dialogs with searchable list boxes and bulk actions.</p></div>
+        <div class="card"><h3>Profiles &amp; Credentials</h3><p>Guided profile editor backed by real ~/.aws files.</p></div>
+        <div class="card"><h3>Streamed Execution</h3><p>Run commands against bundled portable aws-cli v2 with formatted output.</p></div>
+        <div class="card"><h3>Material Design 3</h3><p>Full M3 conformance with per-element appearance editing.</p></div>
+        <div class="card"><h3>Command Palette</h3><p>Ctrl+Shift+F teleports to every setting and control.</p></div>
+        <div class="card"><h3>Tabbed Navigation</h3><p>Dock to any edge with pinning, grouping, and discovery searches.</p></div>
+        <div class="card"><h3>School Mode</h3><p>One shared switch hides playful capabilities across every surface.</p></div>
+        <div class="card"><h3>Dim Sum Surprise</h3><p>A 10% startup chance shows a dish from the public catalog.</p></div>
+        <div class="card"><h3>TTS Narrator</h3><p>Spoken events with per-language voice pickers and pitch controls.</p></div>
+        <div class="card"><h3>Built-in Authenticator</h3><p>TOTP codes with QR pairing and RFC 6238 vectors.</p></div>
+        <div class="card"><h3>Regex Builder</h3><p>Anchored beside every search bar with live matches and capture groups.</p></div>
+        <div class="card"><h3>Ollama Suite Manager</h3><p>Local model browser, chat, hardware-fit verdicts through Ollama's HTTP API.</p></div>
+        <div class="card"><h3>ADHD Modes</h3><p>Focus spotlight, low stimulation, time awareness, momentum prompts.</p></div>
+      </div>
+    </section>
+  </main>
+  <footer>AWS Command Cockpit &middot; Ding-Ding Projects &middot; MIT License</footer>
+</body>
+</html>
