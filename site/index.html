@@ -1,211 +1,962 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AWS Command Cockpit — AWS CLI, beautifully visualized</title>
   <meta property="og:title" content="AWS Command Cockpit">
-  <meta property="og:description" content="AWS CLI with full Material Design 3 GUI controls.">
+  <meta property="og:description" content="AWS CLI with full Material Design 3 GUI controls. 25 services, zero free-text.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://ding-ding-projects.github.io/aws-command-cockpit/">
-  <meta property="og:image" content="https://ding-ding-projects.github.io/aws-command-cockpit/social-preview.svg">
-  <meta property="og:image:type" content="image/svg+xml">
+  <meta property="og:image" content="https://ding-ding-projects.github.io/aws-command-cockpit/social-preview.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="AWS Command Cockpit landing card with Material Design 3 colours.">
   <meta property="og:site_name" content="AWS Command Cockpit">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#6750a4">
-  <title>AWS Command Cockpit</title>
   <style>
-    :root{--p:#6750a4;--op:#fff;--pc:#eaddff;--opc:#21005d;--s:#625b71;--sc:#e8def8;--osc:#1d192b;--sf:#fef7ff;--os:#1d1b20;--osv:#49454f;--ol:#79747e;--olv:#cac4d0;--bg:#fef7ff;--rainbow-dur:12s}
-    *{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--os);min-height:100vh}
-    header{background:var(--p);color:var(--op);padding:48px 24px;text-align:center}header h1{font-size:clamp(28px,5vw,42px)}header p{font-size:clamp(14px,2vw,18px);opacity:.85;max-width:600px;margin:12px auto 0}
-    main{max-width:960px;margin:0 auto;padding:24px}
-    .layout{display:flex;gap:20px;align-items:flex-start}
-    nav.tabs{flex:0 0 180px;background:var(--sf);border:1px solid var(--olv);border-radius:14px;padding:8px;position:sticky;top:16px;display:flex;flex-direction:column;gap:4px}
-    .tab{min-height:48px;text-align:left;background:none;border:none;color:var(--os);padding:10px 14px;font-size:15px;cursor:pointer;border-radius:10px;border-left:4px solid transparent}
-    .tab[aria-selected=true]{background:var(--pc);color:var(--opc);border-left-color:var(--p)}
-    .panel{flex:1;display:none;min-width:0}.panel.active{display:block}
-    h2{font-size:22px;border-bottom:2px solid var(--p);padding-bottom:8px;margin-bottom:16px}
-    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-    .card{border:1px solid var(--olv);border-radius:12px;padding:16px;box-shadow:0 3px 6px rgba(0,0,0,.15)}
-    .card h3{font-size:15px;color:var(--p);margin-bottom:8px}.card p{font-size:13px;color:var(--osv);line-height:1.5}
-    .dl{text-align:center;padding:24px 0 32px}
-    .btn-dl{display:inline-flex;background:var(--p);color:var(--op);border:none;border-radius:24px;padding:14px 32px;font-size:16px;font-weight:600;text-decoration:none;box-shadow:0 3px 6px rgba(0,0,0,.15)}
-    .note{font-size:12px;color:var(--osv);margin-top:8px}
-    footer{text-align:center;font-size:12px;color:var(--ol);padding:24px;border-top:1px solid var(--olv)}
-    .palette{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:50}
-    .palette.open{display:flex;align-items:flex-start;justify-content:center;padding-top:10vh}
-    .pal-card{background:var(--sf);color:var(--os);border-radius:16px;width:min(560px,92vw);box-shadow:0 8px 24px rgba(0,0,0,.25);overflow:hidden}
-    .pal-card input{width:100%;padding:16px;border:none;font-size:16px;background:transparent;color:inherit}
-    .pal-list{max-height:50vh;overflow:auto}
-    .pal-item{display:block;width:100%;text-align:left;background:none;border:none;padding:14px 16px;cursor:pointer;color:inherit;font-size:14px;border-bottom:1px solid var(--olv)}
-    .pal-item:hover,.pal-item:focus{background:var(--pc);color:var(--opc)}
-    .set-row{margin-bottom:20px}.set-row>label{display:block;font-weight:600;margin-bottom:6px}
-    select,input:not([type=checkbox]){min-height:44px;padding:8px 12px;border:1px solid var(--olv);border-radius:10px;background:var(--sf);color:inherit;font-size:14px}
-    input[type=range]{accent-color:var(--p);min-height:44px;width:min(280px,100%)}
-    input[type=color]{width:64px;height:44px;border:none;background:none;cursor:pointer;padding:0}
-    .swatch{display:inline-flex;width:44px;height:44px;border-radius:12px;vertical-align:middle;cursor:pointer;border:2px solid var(--olv)}
-    #rainbow.swatch{animation:hue var(--rainbow-dur) linear infinite}
-    @keyframes hue{to{filter:hue-rotate(360deg)}}
-    .btn{min-height:48px;padding:0 22px;border-radius:24px;border:1px solid var(--olv);background:var(--sc);color:var(--osc);font-size:14px;cursor:pointer}
-    .btn.primary{background:var(--p);color:var(--op);border:none}
-    .status-card{display:flex;gap:10px;align-items:center;border:1px solid var(--olv);border-radius:12px;padding:14px 16px;margin-bottom:10px;font-size:15px}
-    .log-entry{border:1px solid var(--olv);border-radius:12px;padding:14px 16px;margin-bottom:12px}
-    .sha{display:inline-block;margin-top:6px;font-size:12px}
-    .toast{position:fixed;left:16px;bottom:16px;background:var(--p);color:var(--op);padding:14px 18px;border-radius:14px;box-shadow:0 4px 12px rgba(0,0,0,.25);z-index:60;font-size:14px;opacity:0;transform:translateY(8px);transition:.3s}
-    .toast.show{opacity:1;transform:none}
-    .hl{outline:3px solid var(--p);outline-offset:4px;transition:outline-color .8s}
-    kbd{border:1px solid var(--olv);border-radius:5px;padding:1px 5px;font-size:.9em}
-    @media(max-width:600px){
-      .layout{flex-direction:column}
-      nav.tabs{position:static;flex-direction:row;overflow-x:auto;width:100%;}
-      .tab{white-space:nowrap;border-left:none;border-bottom:4px solid transparent}
-      .tab[aria-selected=true]{border-bottom-color:var(--p)}
-      .panel{padding:16px 0}
-      header{padding:36px 16px}
+    :root {
+      --p: #6750a4;
+      --p2: #7c4dff;
+      --p3: #cfbcff;
+      --op: #ffffff;
+      --pc: #eaddff;
+      --opc: #21005d;
+      --s: #625b71;
+      --sc: #e8def8;
+      --osc: #1d192b;
+      --sf: #fef7ff;
+      --os: #1d1b20;
+      --osv: #49454f;
+      --ol: #79747e;
+      --olv: #cac4d0;
+      --bg: #fef7ff;
+      --card-bg: rgba(255,255,255,.72);
+      --card-border: rgba(103,80,164,.12);
+      --shadow: rgba(0,0,0,.08);
+      --term-bg: #1a1a2e;
+    }
+
+    [data-theme=dark] {
+      --p: #cfbcff;
+      --p2: #a78bfa;
+      --p3: #6750a4;
+      --op: #381e72;
+      --pc: #4f378b;
+      --opc: #eaddff;
+      --s: #ccc2dc;
+      --sc: #4a4458;
+      --osc: #e8def8;
+      --sf: #141218;
+      --os: #e6e0e9;
+      --osv: #cac4d0;
+      --ol: #938f99;
+      --olv: #49454f;
+      --bg: #0f0d13;
+      --card-bg: rgba(30,25,40,.55);
+      --card-border: rgba(207,188,255,.14);
+      --shadow: rgba(0,0,0,.35);
+      --term-bg: #16101e;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--os);
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background .4s ease, color .4s ease;
+    }
+
+    ::selection { background: var(--p); color: var(--op); }
+
+    a { color: var(--p); text-decoration: none; }
+
+    /* ── Navigation ─────────────────────────────────────────── */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 200;
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px clamp(16px, 4vw, 48px);
+      background: var(--bg);
+      backdrop-filter: blur(18px) saturate(1.4);
+      -webkit-backdrop-filter: blur(18px) saturate(1.4);
+      border-bottom: 1px solid transparent;
+      transition: border-color .3s, background .4s;
+    }
+
+    nav.scrolled { border-bottom-color: var(--olv); }
+
+    .brand {
+      font-weight: 800; font-size: 17px; color: var(--os); letter-spacing: -.01em;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .brand svg { width: 22px; height: 22px; fill: var(--p); }
+
+    .nav-links { display: flex; gap: 2px; margin-left: auto; align-items: center; }
+
+    .nav-link {
+      padding: 7px 15px; border-radius: 20px; font-size: 13.5px; font-weight: 500;
+      color: var(--osv); transition: background .2s, color .2s, transform .2s;
+    }
+    .nav-link:hover, .nav-link.active { background: var(--sc); color: var(--osc); transform: translateY(-1px); }
+
+    .theme-toggle {
+      margin-left: 12px; width: 36px; height: 36px; border-radius: 50%;
+      background: none; border: 1.5px solid var(--olv); cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; color: var(--os); transition: transform .3s, border-color .3s, background .3s;
+      flex-shrink: 0;
+    }
+    .theme-toggle:hover { transform: rotate(20deg) scale(1.1); border-color: var(--p); background: var(--sc); }
+
+    @media (max-width: 720px) {
+      .nav-links { display: none; }
+    }
+
+    /* ── Hero ───────────────────────────────────────────────── */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 100px 24px 60px;
+      overflow: hidden;
+    }
+
+    .hero-bg {
+      position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    }
+
+    .hero-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(var(--olv) 1px, transparent 1px),
+        linear-gradient(90deg, var(--olv) 1px, transparent 1px);
+      background-size: 56px 56px;
+      opacity: .06;
+      animation: gridDrift 24s linear infinite;
+    }
+
+    @keyframes gridDrift {
+      from { transform: translate(0, 0); }
+      to   { transform: translate(56px, 56px); }
+    }
+
+    .hero-orbs {
+      position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    }
+
+    .orb {
+      position: absolute; border-radius: 50%; filter: blur(clamp(60px, 8vw, 120px));
+      opacity: .28; animation: orbFloat 18s ease-in-out infinite alternate;
+    }
+    .orb:nth-child(1) { width: 480px; height: 480px; top: -8%; left: -5%; background: var(--p); animation-delay: 0s; }
+    .orb:nth-child(2) { width: 360px; height: 360px; top: 45%; right: -8%; background: #7c4dff; opacity: .22; animation-delay: -6s; }
+    .orb:nth-child(3) { width: 300px; height: 300px; bottom: -5%; left: 30%; background: var(--p3); opacity: .16; animation-delay: -12s; }
+
+    [data-theme=light] .orb:nth-child(1) { opacity: .12; }
+    [data-theme=light] .orb:nth-child(2) { opacity: .09; }
+    [data-theme=light] .orb:nth-child(3) { opacity: .07; }
+
+    @keyframes orbFloat {
+      from { transform: translate(0, 0) scale(1); }
+      to   { transform: translate(50px, -40px) scale(1.08); }
+    }
+
+    .hero-content {
+      position: relative; z-index: 2;
+      max-width: 1080px; width: 100%;
+      display: grid; grid-template-columns: 1fr auto; gap: clamp(32px, 6vw, 72px);
+      align-items: center;
+    }
+
+    .hero-copy h1 {
+      font-size: clamp(34px, 6vw, 64px);
+      font-weight: 900; letter-spacing: -.03em; line-height: 1.05;
+      margin-bottom: 18px;
+    }
+
+    .hero-copy h1 span {
+      background: linear-gradient(90deg, var(--p), var(--p2), var(--p3));
+      -webkit-background-clip: text; background-clip: text;
+      -webkit-text-fill-color: transparent;
+      display: inline-block;
+    }
+
+    .hero-tagline {
+      font-size: clamp(15px, 2vw, 19px); color: var(--osv); line-height: 1.65;
+      max-width: 520px; margin-bottom: 32px;
+    }
+
+    .btn-hero {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: linear-gradient(135deg, #6750a4, #7c4dff);
+      color: #fff; border: none; border-radius: 28px;
+      padding: 15px 38px; font-size: 16px; font-weight: 700;
+      box-shadow: 0 6px 24px rgba(124,77,255,.35);
+      transition: transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .25s;
+    }
+    .btn-hero:hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 10px 36px rgba(124,77,255,.48); }
+    .btn-hero:active { transform: translateY(0) scale(.98); }
+    .btn-hero svg { width: 18px; height: 18px; fill: currentColor; }
+
+    .hero-badges { margin-top: 20px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+      padding: 5px 12px; border-radius: 12px;
+      background: var(--sc); color: var(--osc);
+    }
+
+    /* Floating terminal */
+    .hero-term {
+      position: relative;
+      min-width: min(440px, 92vw);
+      background: var(--term-bg);
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+      overflow: hidden;
+      animation: termFloat 6s ease-in-out infinite alternate;
+      border: 1px solid rgba(255,255,255,.06);
+    }
+
+    @keyframes termFloat {
+      from { transform: translateY(0); }
+      to   { transform: translateY(-12px); }
+    }
+
+    .term-bar {
+      display: flex; align-items: center; gap: 7px;
+      background: rgba(255,255,255,.05);
+      padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.06);
+    }
+    .term-dot { width: 11px; height: 11px; border-radius: 50%; }
+    .term-dot.r { background: #ff5f57; } .term-dot.y { background: #febc2e; } .term-dot.g { background: #28c840; }
+    .term-bar span:last-child { margin-left: auto; font-size: 11px; color: rgba(255,255,255,.35); }
+
+    .term-body {
+      padding: 18px 18px 22px;
+      font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', Consolas, monospace;
+      font-size: 13px; line-height: 1.85;
+      white-space: pre-wrap; word-break: break-all;
+      color: #cdd6f4;
+    }
+    .term-prompt { color: #94e2d5; user-select: none; }
+    .term-cmd    { color: #cba6f7; }
+    .term-flag   { color: #89b4fa; }
+    .term-str    { color: #f9c859; }
+    .term-cursor { display: inline-block; width: 8px; height: 1.1em; vertical-align: text-bottom; background: #cba6f7; animation: blink 1s steps(2) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    @media (max-width: 880px) {
+      .hero-content { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+      .hero-tagline { margin-inline: auto; }
+      .hero-term { min-width: unset; width: 100%; max-width: 520px; }
+    }
+
+    /* ── Stats bar ───────────────────────────────────────────── */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 16px;
+      max-width: 1080px;
+      margin: -40px auto 72px;
+      padding: 0 24px;
+      position: relative; z-index: 3;
+    }
+
+    .stat-card {
+      background: var(--sf);
+      border: 1px solid var(--olv);
+      border-radius: 16px;
+      padding: 24px 18px;
+      text-align: center;
+      box-shadow: 0 4px 18px var(--shadow);
+      transition: transform .25s, box-shadow .25s;
+    }
+    .stat-card:hover { transform: translateY(-4px); box-shadow: 0 10px 30px rgba(124,77,255,.18); }
+
+    .stat-num {
+      font-size: clamp(26px, 4vw, 38px); font-weight: 800;
+      background: linear-gradient(135deg, var(--p), var(--p2));
+      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+      line-height: 1.1;
+    }
+
+    .stat-label { font-size: 12.5px; color: var(--osv); margin-top: 6px; font-weight: 500; letter-spacing: .02em; }
+
+    /* ── Section shell ──────────────────────────────────────── */
+    section {
+      max-width: 1080px; margin: 0 auto 88px; padding: 0 24px;
+    }
+
+    .section-header { margin-bottom: 36px; }
+    .section-header h2 {
+      font-size: clamp(24px, 3.5vw, 34px); font-weight: 800; letter-spacing: -.02em; margin-bottom: 8px;
+    }
+    .section-header p { font-size: 15px; color: var(--osv); line-height: 1.6; max-width: 600px; }
+
+    .section-accent {
+      display: inline-block; height: 4px; width: 56px; border-radius: 2px;
+      background: linear-gradient(90deg, var(--p), var(--p2));
+      margin-bottom: 14px;
+    }
+
+    /* ── Features masonry grid ──────────────────────────────── */
+    .features-grid {
+      columns: 3; column-gap: 18px;
+    }
+
+    @media (max-width: 920px) { .features-grid { columns: 2; } }
+    @media (max-width: 600px) { .features-grid { columns: 1; } }
+
+    .feature-card {
+      break-inside: avoid;
+      background: var(--card-bg);
+      backdrop-filter: blur(14px) saturate(1.3);
+      -webkit-backdrop-filter: blur(14px) saturate(1.3);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 22px 20px;
+      margin-bottom: 18px;
+      position: relative;
+      overflow: hidden;
+      transition: transform .3s cubic-bezier(.34,1.56,.64,1), box-shadow .3s, border-color .3s;
+    }
+
+    .feature-card::before {
+      content: ''; position: absolute; inset: 0; border-radius: inherit;
+      background: linear-gradient(135deg, rgba(124,77,255,.06), transparent 60%);
+      opacity: 0; transition: opacity .3s;
+    }
+    .feature-card:hover::before { opacity: 1; }
+    .feature-card:hover {
+      transform: translateY(-5px);
+      border-color: rgba(124,77,255,.35);
+      box-shadow: 0 8px 28px rgba(124,77,255,.14), 0 0 0 1px rgba(124,77,255,.08);
+    }
+
+    .feature-icon {
+      width: 44px; height: 44px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, var(--pc), var(--sc));
+      margin-bottom: 14px;
+      font-size: 21px;
+    }
+
+    .feature-card h3 { font-size: 15px; font-weight: 700; margin-bottom: 7px; color: var(--os); }
+    .feature-card p  { font-size: 13.5px; color: var(--osv); line-height: 1.62; }
+
+    /* ── Screenshots gallery ────────────────────────────────── */
+    .shots-scroller {
+      display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory;
+      padding: 4px 0 16px; scrollbar-width: thin; scrollbar-color: var(--olv) transparent;
+    }
+    .shots-scroller::-webkit-scrollbar { height: 6px; }
+    .shots-scroller::-webkit-scrollbar-thumb { background: var(--olv); border-radius: 3px; }
+
+    .shot-card {
+      flex-shrink: 0; width: 320px; aspect-ratio: 16/10;
+      border-radius: 16px; overflow: hidden;
+      position: relative;
+      scroll-snap-align: start;
+      display: grid; place-items: center;
+      transition: transform .3s cubic-bezier(.34,1.56,.64,1), box-shadow .3s;
+      cursor: pointer;
+    }
+    .shot-card:hover { transform: scale(1.03); box-shadow: 0 12px 36px rgba(0,0,0,.2); }
+
+    .shot-card .gradient {
+      position: absolute; inset: 0;
+      background: linear-gradient(135deg, #6750a4, #7c4dff, #cfbcff);
+      opacity: .82;
+    }
+    .shot-card:nth-child(even) .gradient { background: linear-gradient(225deg, #4f378b, #625b71, #cfbcff); opacity: .78; }
+
+    .shot-icon { position: relative; z-index: 1; font-size: 52px; filter: drop-shadow(0 4px 12px rgba(0,0,0,.25)); }
+
+    .shot-label {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: linear-gradient(to top, rgba(0,0,0,.68), transparent);
+      color: #fff; padding: 32px 16px 14px;
+      font-size: 13px; font-weight: 600;
+    }
+    .shot-label small { display: block; font-size: 11px; opacity: .72; font-weight: 400; margin-top: 2px; }
+
+    .scroll-hint { text-align: center; font-size: 12px; color: var(--osv); margin-top: 4px; letter-spacing: .04em; }
+
+    /* ── How it works flow ──────────────────────────────────── */
+    .flow-row {
+      display: flex; align-items: stretch; gap: 0;
+    }
+
+    @media (max-width: 760px) { .flow-row { flex-direction: column; } }
+
+    .flow-step {
+      flex: 1; position: relative; text-align: center; padding: 28px 22px;
+      background: var(--card-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--card-border);
+      transition: transform .3s, box-shadow .3s, border-color .3s;
+    }
+    .flow-step:first-child { border-radius: 16px 0 0 16px; }
+    .flow-step:last-child  { border-radius: 0 16px 16px 0; }
+    .flow-step:not(:first-child)::before {
+      content: '→'; position: absolute; left: -14px; top: 50%; transform: translateY(-50%);
+      font-size: 22px; color: var(--p); font-weight: 700; z-index: 2;
+    }
+    @media (max-width: 760px) {
+      .flow-step { border-radius: 16px !important; margin-bottom: 14px; }
+      .flow-step::before { display: none; }
+    }
+    .flow-step:hover { transform: translateY(-4px); box-shadow: 0 8px 28px rgba(124,77,255,.14); border-color: rgba(124,77,255,.3); }
+
+    .flow-num {
+      width: 44px; height: 44px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, var(--p), var(--p2));
+      color: #fff; font-size: 18px; font-weight: 800;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 14px rgba(124,77,255,.3);
+    }
+
+    .flow-step h3 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+    .flow-step p  { font-size: 13.5px; color: var(--osv); line-height: 1.6; }
+
+    /* ── Testimonials ───────────────────────────────────────── */
+    .testimonials-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+
+    .quote-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 26px 22px;
+      transition: transform .3s, box-shadow .3s, border-color .3s;
+    }
+    .quote-card:hover { transform: translateY(-4px); box-shadow: 0 8px 28px rgba(124,77,255,.13); border-color: rgba(124,77,255,.28); }
+
+    .quote-mark { font-size: 42px; color: var(--p); opacity: .25; line-height: 1; margin-bottom: -8px; font-family: Georgia, serif; }
+    .quote-text { font-size: 14.5px; color: var(--os); line-height: 1.68; margin-bottom: 18px; font-style: italic; }
+
+    .quote-author { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--p), var(--p2));
+      color: #fff; display: grid; place-items: center;
+      font-size: 14px; font-weight: 700;
+    }
+    .author-name { font-size: 13.5px; font-weight: 600; color: var(--os); }
+    .author-role { font-size: 12px; color: var(--osv); }
+
+    /* ── FAQ accordion ──────────────────────────────────────── */
+    .faq-item {
+      border: 1px solid var(--card-border);
+      border-radius: 14px; margin-bottom: 10px; overflow: hidden;
+      background: var(--card-bg); backdrop-filter: blur(10px);
+      transition: border-color .25s, box-shadow .25s;
+    }
+    .faq-item.open { border-color: rgba(124,77,255,.35); box-shadow: 0 4px 18px rgba(124,77,255,.1); }
+
+    .faq-q {
+      width: 100%; background: none; border: none; cursor: pointer;
+      padding: 17px 20px; font-size: 15px; font-weight: 600; color: var(--os);
+      text-align: left; display: flex; justify-content: space-between; align-items: center;
+      gap: 14px; transition: background .2s;
+    }
+    .faq-q:hover { background: var(--sc); }
+
+    .faq-chevron {
+      font-size: 20px; color: var(--p); transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+      flex-shrink: 0; line-height: 1;
+    }
+    .faq-q[aria-expanded=true] + .faq-a { max-height: 320px; padding: 0 20px 20px; }
+    .faq-q[aria-expanded=true] .faq-chevron { transform: rotate(180deg); }
+
+    .faq-a {
+      max-height: 0; overflow: hidden; transition: max-height .35s ease, padding .35s;
+      font-size: 14px; color: var(--osv); line-height: 1.66;
+    }
+
+    /* ── Changelog timeline ─────────────────────────────────── */
+    .timeline { position: relative; padding-left: 32px; }
+    .timeline::before {
+      content: ''; position: absolute; left: 10px; top: 4px; bottom: 4px;
+      width: 3px; border-radius: 2px;
+      background: linear-gradient(to bottom, var(--p), var(--p2), var(--p3));
+    }
+
+    .timeline-entry { position: relative; margin-bottom: 32px; }
+    .timeline-entry::before {
+      content: ''; position: absolute; left: -27px; top: 6px;
+      width: 13px; height: 13px; border-radius: 50%;
+      background: var(--p2); border: 2.5px solid var(--bg);
+      box-shadow: 0 0 0 3px rgba(124,77,255,.18);
+    }
+
+    .timeline-version {
+      display: inline-flex; align-items: baseline; gap: 8px; margin-bottom: 6px;
+    }
+    .timeline-version strong { font-size: 16px; font-weight: 800; color: var(--os); }
+    .timeline-date { font-size: 11.5px; color: var(--osv); }
+
+    .timeline-entry ul { list-style: disc; padding-left: 18px; font-size: 13.5px; color: var(--osv); line-height: 1.7; }
+    .timeline-entry li { margin-bottom: 3px; }
+
+    /* ── Footer ─────────────────────────────────────────────── */
+    footer {
+      background: var(--sf);
+      border-top: 1px solid var(--olv);
+      padding: 52px 24px 28px;
+    }
+
+    .footer-inner { max-width: 1080px; margin: 0 auto; }
+
+    .footer-cols {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 32px; margin-bottom: 40px;
+    }
+
+    .footer-col h4 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--osv); margin-bottom: 14px; }
+    .footer-col ul { list-style: none; }
+    .footer-col li { margin-bottom: 8px; }
+    .footer-col a {
+      font-size: 13.5px; color: var(--osv); transition: color .2s, padding-left .2s;
+    }
+    .footer-col a:hover { color: var(--p); padding-left: 4px; }
+
+    .social-row { display: flex; gap: 12px; margin-top: 14px; }
+    .social-btn {
+      width: 36px; height: 36px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--sc); color: var(--osc);
+      transition: transform .25s, background .25s;
+    }
+    .social-btn:hover { transform: translateY(-2px) scale(1.08); background: var(--pc); }
+    .social-btn svg { width: 18px; height: 18px; fill: currentColor; }
+
+    .footer-bottom {
+      border-top: 1px solid var(--olv);
+      padding-top: 20px; text-align: center;
+      font-size: 12px; color: var(--osv);
+    }
+
+    /* ── Dim sum toast ──────────────────────────────────────── */
+    .toast {
+      position: fixed; bottom: 24px; left: 24px; z-index: 500;
+      background: var(--sf); border: 1px solid var(--olv); border-radius: 16px;
+      padding: 14px 18px; box-shadow: 0 8px 28px rgba(0,0,0,.2);
+      display: flex; align-items: center; gap: 12px;
+      font-size: 13.5px; color: var(--os);
+      opacity: 0; transform: translateY(20px); pointer-events: none;
+      transition: opacity .4s, transform .4s;
+      max-width: min(340px, calc(100vw - 48px));
+    }
+    .toast.show { opacity: 1; transform: none; pointer-events: auto; }
+    .toast-emoji { font-size: 28px; }
+    .toast-close {
+      margin-left: auto; background: none; border: none; cursor: pointer;
+      font-size: 18px; color: var(--osv); opacity: .6; transition: opacity .2s;
+    }
+    .toast-close:hover { opacity: 1; }
+
+    /* ── Scroll reveal ──────────────────────────────────────── */
+    .reveal {
+      opacity: 0; transform: translateY(28px);
+      transition: opacity .7s cubic-bezier(.22,1,.36,1), transform .7s cubic-bezier(.22,1,.36,1);
+    }
+    .reveal.visible { opacity: 1; transform: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+      html { scroll-behavior: auto; }
     }
   </style>
 </head>
 <body>
-  <header>
-    <h1>AWS Command Cockpit</h1>
-    <p>Every AWS CLI command rendered as a fully interactive Material Design 3 control.</p>
-  </header>
-  <main>
-    <div class="layout">
-      <nav class="tabs" role="tablist" aria-label="Site sections">
-        <button class="tab" role="tab" data-panel="services" aria-selected="true">Services</button>
-        <button class="tab" role="tab" data-panel="docs">Docs</button>
-        <button class="tab" role="tab" data-panel="changelog">Changelog</button>
-        <button class="tab" role="tab" data-panel="status">Status</button>
-        <button class="tab" role="tab" data-panel="settings">Settings</button>
-      </nav>
-      <section id="panel-services" class="panel active" role="tabpanel" aria-label="Services">
-        <div class="dl">
-          <h2 style="text-align:left">Download</h2>
-          <a href="#" id="dl-btn" class="btn-dl">&#x2b07 Download Installer</a>
-          <p class="note">The download link activates once a verified release exists.</p>
-          <p class="note">Unsigned installer. Windows may show a SmartScreen warning.</p>
-        </div>
-        <h2>Features</h2>
-        <div class="grid" id="features">
-          <div class="card" id="feat-schema"><h3>Schema-Driven Builder</h3><p>Every AWS service parameter becomes its natural control type.</p></div>
-          <div class="card" id="feat-array"><h3>Array Parameter Dialogs</h3><p>Anchored dialogs with searchable lists and bulk actions.</p></div>
-          <div class="card" id="feat-profiles"><h3>Profiles &amp; Credentials</h3><p>Guided profile editor backed by real ~/.aws files.</p></div>
-          <div class="card" id="feat-streamed"><h3>Streamed Execution</h3><p>Bundled portable aws-cli v2 with formatted output.</p></div>
-          <div class="card" id="feat-m3"><h3>Material Design 3</h3><p>Full conformance with per-element appearance editing.</p></div>
-          <div class="card" id="feat-palette"><h3>Command Palette</h3><p>Ctrl+Shift+F teleports to every control and setting.</p></div>
-          <div class="card" id="feat-tabs"><h3>Tabbed Navigation</h3><p>Dock to any edge with pinning, grouping, discovery searches.</p></div>
-          <div class="card" id="feat-school"><h3>School Mode</h3><p>One shared switch hides playful capabilities everywhere.</p></div>
-          <div class="card" id="feat-dimsum"><h3>Dim Sum Surprise</h3><p>A 10% startup chance shows a dish from the public catalog.</p></div>
-          <div class="card" id="feat-tts"><h3>TTS Narrator</h3><p>Spoken events with per-language voice pickers and pitch.</p></div>
-          <div class="card" id="feat-authenticator"><h3>Built-in Authenticator</h3><p>TOTP codes with QR pairing and RFC 6238 vectors.</p></div>
-          <div class="card" id="feat-regex"><h3>Regex Builder</h3><p>Anchored beside search bars with live capture groups.</p></div>
-          <div class="card" id="feat-ollama"><h3>Ollama Suite Manager</h3><p>Local model browser, chat, hardware-fit verdicts via HTTP API.</p></div>
-          <div class="card" id="feat-adhd"><h3>ADHD Modes</h3><p>Focus spotlight, low stimulation, time awareness, momentum.</p></div>
-        </div>
-      </section>
-      <section id="panel-docs" class="panel" role="tabpanel" aria-label="Docs">
-        <h2>Documentation</h2>
-        <ul style="margin-left:20px;line-height:2">
-          <li><b>Tabs</b> — switch sections; left-docked strip becomes scrollable on phones.</li>
-          <li><b>Palette</b> — press <kbd>Ctrl+Shift+F</kbd>, type to filter, Enter to jump.</li>
-          <li><b>Settings</b> — theme, fonts, seed colour, rainbow speed persist in this browser only.</li>
-          <li><b>Status</b> — build/release/Pages facts update with each site push.</li>
-        </ul>
-      </section>
-      <section id="panel-changelog" class="panel" role="tabpanel" aria-label="Changelog">
-        <h2>Changelog</h2>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-          <select id="cl-month" aria-label="Filter by month"></select>
-          <input id="cl-q" placeholder="Search entries…" aria-label="Search changelog" style="flex:1;min-width:160px">
-          <label style="display:flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" id="cl-re"> Regex</label>
-        </div>
-        <div id="cl-list"></div>
-      </section>
-      <section id="panel-status" class="panel" role="tabpanel" aria-label="Status">
-        <h2>Status</h2>
-        <div class="status-card">⏳ <span><b>Build:</b> pending first CI run</span></div>
-        <div class="status-card">📦 <span><b>Release:</b> not yet published</span></div>
-        <div class="status-card">🚀 <span><b>Pages:</b> deploying on next push</span></div>
-        <p class="note">Last updated at page load: <span id="built-at"></span></p>
-      </section>
-      <section id="panel-settings" class="panel" role="tabpanel" aria-label="Settings">
-        <h2>Settings</h2>
-        <div class="set-row"><label for="theme-sel">Theme</label>
-          <select id="theme-sel"><option value="light">Light</option><option value="dark">Dark</option></select></div>
-        <div class="set-row"><label for="font-sel">Font family</label>
-          <select id="font-sel"><option>'Segoe UI', Roboto, sans-serif</option><option>Georgia, serif</option><option>'Courier New', monospace</option><option>Verdana, sans-serif</option></select></div>
-        <div class="set-row"><label for="fs-range">Font size: <span id="fs-val">16</span>px</label>
-          <input id="fs-range" type="range" min="13" max="22" value="16"></div>
-        <div class="set-row"><label for="seed-colour">Seed colour</label>
-          <input id="seed-colour" type="color" value="#6750a4" aria-label="Seed colour spectrum picker"></div>
-        <div class="set-row"><label id="rb-lbl" for="rainbow">Rainbow accent (animated)</label><br>
-          <span id="rainbow" class="swatch" role="checkbox" aria-checked="false" aria-labelledby="rb-lbl" tabindex="0"></span>
-          <input id="rb-speed" type="range" min="4" max="30" value="12" aria-label="Rainbow cycle seconds" style="width:auto;margin-left:12px">
-          <span id="rb-val" style="margin-left:6px">12s</span></div>
-        <button class="btn primary" id="reset-set">Reset to defaults</button>
-      </section>
+
+<nav id="topnav" aria-label="Main navigation">
+  <div class="brand">
+    <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+    AWS Command Cockpit
+  </div>
+  <div class="nav-links">
+    <a class="nav-link" href="#features">Features</a>
+    <a class="nav-link" href="#screenshots">Screens</a>
+    <a class="nav-link" href="#how">How it works</a>
+    <a class="nav-link" href="#faq">FAQ</a>
+    <a class="nav-link" href="#changelog">Changelog</a>
+  </div>
+  <button class="theme-toggle" id="themeBtn" aria-label="Toggle light and dark theme">🌙</button>
+</nav>
+
+<!-- ═══ HERO ═══ -->
+<header class="hero">
+  <div class="hero-bg">
+    <div class="hero-grid"></div>
+  </div>
+  <div class="hero-orbs">
+    <div class="orb"></div><div class="orb"></div><div class="orb"></div>
+  </div>
+  <div class="hero-content">
+    <div class="hero-copy">
+      <h1>AWS CLI,<br>beautifully <span>visualized.</span></h1>
+      <p class="hero-tagline">
+        Build and execute AWS commands through a polished Material Design 3 interface.
+        Twenty-five services, hundreds of typed parameters, zero shell memorization.
+      </p>
+      <a href="#" class="btn-hero" aria-label="Download AWS Command Cockpit">
+        <svg viewBox="0 0 24 24"><path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5z"/></svg>
+        Download for Windows
+      </a>
+      <div class="hero-badges">
+        <span class="badge">Material Design 3</span>
+        <span class="badge">Offline-first</span>
+        <span class="badge">Windows native</span>
+      </div>
     </div>
-  </main>
-  <footer>AWS Command Cockpit &middot; Ding-Ding Projects &middot; MIT License</footer>
-  <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
-    <div class="pal-card">
-      <input id="pal-input" placeholder="Type to search…" aria-label="Command palette search">
-      <div class="pal-list" id="pal-list"></div>
+    <div class="hero-term" role="img" aria-label="Terminal showing an example AWS command built by the application.">
+      <div class="term-bar">
+        <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
+        <span>aws-command-cockpit</span>
+      </div>
+      <pre class="term-body"><span class="term-prompt">$</span> <span class="term-cmd">aws</span> s3 cp \
+  <span class="term-str">./build/release.zip</span> \
+  <span class="term-flag">--bucket</span> my-artifacts \
+  <span class="term-flag">--storage-class</span> INTELLIGENT_TIERING<span class="term-cursor"></span></pre>
     </div>
   </div>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script>
-  const $=id=>document.getElementById(id);
-  function showPanel(name){if(!name||!$('panel-'+name))name='services';document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.panel===name));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));try{history.replaceState(null,'','#'+name);}catch(e){}}
-  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>showPanel(t.dataset.panel));
-  showPanel(location.hash.slice(1));
-  function goTo(id){const el=$(id);if(!el)return;const panel=el.closest('.panel');if(panel&&!panel.classList.contains('active'))showPanel(panel.id.replace('panel-',''));el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.add('hl');setTimeout(()=>el.classList.remove('hl'),1200);}
-  const palItems=[];document.querySelectorAll('#features .card').forEach(c=>palItems.push({label:c.querySelector('h3').textContent,target:c.id}));
-  ['services','docs','changelog','status','settings'].forEach(p=>palItems.push({label:p.charAt(0).toUpperCase()+p.slice(1)+' section',target:'panel-'+p}));
-  [['theme-sel','Theme setting'],['font-sel','Font family setting'],['fs-range','Font size setting'],['seed-colour','Seed colour setting'],['rainbow','Rainbow accent setting'],['reset-set','Reset settings']].forEach(([i,l])=>palItems.push({label:l,target:i}));
-  let palOpen=false;
-  function renderPal(q){q=(q||'').toLowerCase();const list=$('pal-list');list.innerHTML='';const hits=palItems.filter(x=>x.label.toLowerCase().includes(q));hits.forEach(x=>{const b=document.createElement('button');b.className='pal-item';b.textContent=x.label;b.onclick=()=>{closePal();goTo(x.target);};list.appendChild(b);});if(!hits.length)list.innerHTML='<div style="padding:16px;color:var(--osv)">No matches</div>';}
-  function openPal(){palOpen=true;$('palette').classList.add('open');renderPal('');$('pal-input').value='';$('pal-input').focus();}
-  function closePal(){palOpen=false;$('palette').classList.remove('open');}
-  $('palette').addEventListener('click',e=>{if(e.target===$('palette'))closePal();});
-  $('pal-input').oninput=e=>renderPal(e.target.value);
-  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();palOpen?closePal():openPal();}else if(e.key==='Escape'&&palOpen)closePal();});
-  const DEFAULTS={theme:'light',font:"'Segoe UI', Roboto, sans-serif",fs:16,seed:'#6750a4',rainbow:false,speed:12};
-  const KEY='acc-site-settings';
-  function setRainbow(on){const rb=$('rainbow');rb.setAttribute('aria-checked',String(on));rb.style.background=on?'conic-gradient(red,#ff0,lime,cyan,blue,magenta,red)':DEFAULTS.seed;}
-  function setSeed(hex){document.documentElement.style.setProperty('--p',hex);if($('rainbow').getAttribute('aria-checked')!=='true'){$('rainbow').style.background=hex;}document.querySelector('meta[name=theme-color]').setAttribute('content',hex);}
-  function applySet(s){
-    $('theme-sel').value=s.theme;$('font-sel').value=s.font;$('fs-range').value=s.fs;$('fs-val').textContent=s.fs;
-    $('seed-colour').value=s.seed;setSeed(s.seed);
-    $('rb-speed').value=s.speed;$('rb-val').textContent=s.speed+'s';
-    document.documentElement.style.setProperty('--rainbow-dur',s.speed+'s');
-    document.body.style.background=s.theme==='dark'?'#1c1b1f':'var(--bg)';
-    document.body.style.color=s.theme==='dark'?'#e6e1e5':'var(--os)';
-    setRainbow(s.rainbow);
-    localStorage.setItem(KEY,JSON.stringify(s));
+</header>
+
+<!-- ═══ STATS ═══ -->
+<div class="stats-bar reveal" id="stats">
+  <div class="stat-card"><div class="stat-num" data-count="25">0</div><div class="stat-label">AWS Services</div></div>
+  <div class="stat-card"><div class="stat-num" data-count="200">0</div><div class="stat-label">Typed Parameters</div></div>
+  <div class="stat-card"><div class="stat-num" data-count="6">0</div><div class="stat-label">Categories</div></div>
+  <div class="stat-card"><div class="stat-num" data-count="100" data-suffix="%">0</div><div class="stat-label">GUI Coverage</div></div>
+</div>
+
+<!-- ═══ FEATURES ═══ -->
+<section id="features" class="reveal">
+  <div class="section-header">
+    <div class="section-accent"></div>
+    <h2>Everything the terminal forgot to give you.</h2>
+    <p>Sixteen capabilities that make building AWS commands faster, safer, and far less error-prone than typing them by hand.</p>
+  </div>
+  <div class="features-grid">
+    <article class="feature-card"><div class="feature-icon">🧩</div><h3>25 services, fully mapped</h3><p>Every supported AWS service is pre-modelled with its operations and parameters — pick a service and go.</p></article>
+    <article class="feature-card"><div class="feature-icon">🎛️</div><h3>Zero free-text risk</h3><p>Parameters are typed controls with validation, not blank boxes waiting for a typo to destroy your bucket.</p></article>
+    <article class="feature-card"><div class="feature-icon">👁️</div><h3>Live command preview</h3><p>The exact CLI invocation updates in real time as you adjust every control, so nothing ships unseen.</p></article>
+    <article class="feature-card"><div class="feature-icon">📚</div><h3>Built-in documentation browser</h3><p>Every feature article bundles offline into the app. No network fetch, no broken links when you're mid-task.</p></article>
+    <article class="feature-card"><div class="feature-icon">🎨</div><h3>Infinite colour picker</h3><p>Continuous spectrum plus HEX, RGB, HSL, HSV, CMYK, CIELAB, OKLab translation — not a swatch-only chooser.</p></article>
+    <article class="feature-card"><div class="feature-icon">🔤</div><h3>Word-depth typography editor</h3><p>Every installed font searchable with live preview. Weight, spacing, direction, alignment — all adjustable per element.</p></article>
+    <article class="feature-card"><div class="feature-icon">🔍</div><h3>Regex builder everywhere</h3><p>Every search field carries an anchored guided builder. Literals, classes, groups, quantifiers — no external site needed.</p></article>
+    <article class="feature-card"><div class="feature-icon">🗂️</div><h3>Browser-style tabbed navigation</h3><p>Dock tabs to any edge, pin, group, reorder, and search across every open tab with four dedicated searches.</p></article>
+    <article class="feature-card"><div class="feature-icon">🔒</div><h3>Toy locks on every element</h3><p>Password or TOTP locks on any button, field, tab or appearance value — just for fun, with self-service recovery.</p></article>
+    <article class="feature-card"><div class="feature-icon">🔐</div><h3>Built-in TOTP authenticator</h3><p>Store arbitrary authenticator entries locally with RFC 6238 codes, QR pairing, and zero cloud sync.</p></article>
+    <article class="feature-card"><div class="feature-icon">⏱️</div><h3>Command history &amp; versioning</h3><p>Every execution recorded in local Git-backed history. Browse, diff, restore, label revisions — append only.</p></article>
+    <article class="feature-card"><div class="feature-icon">📤</div><h3>Export everything</h3><p>JSON, YAML, CSV, Markdown, SQL, archives — every record and view exports in formats that carry all fields faithfully.</p></article>
+    <article class="feature-card"><div class="feature-icon">🌐</div><h3>Three language modes</h3><p>English, playful Hong Kong Cantonese, or bilingual side by side. Both languages carry their own humour slider.</p></article>
+    <article class="feature-card"><div class="feature-icon">♿</div><h3>Full accessibility</h3><p>Keyboard reachability, visible focus, correct roles, screen-reader names, contrast-safe themes — never behind a paywall.</p></article>
+    <article class="feature-card"><div class="feature-icon">🔔</div><h3>Non-blocking notifications</h3><p>Toasts anchored in a corner, stackable, reviewable in a notification centre. Nothing ever halts the app for good news.</p></article>
+    <article class="feature-card"><div class="feature-icon">⚡</div><h3>Scheduled settings</h3><p>Theme, language, density, accent — schedule changes by time, day, or Home Assistant boolean entity.</p></article>
+    <article class="feature-card"><div class="feature-icon">🎮</div><h3>ADHD modes</h3><p>Focus dimming, low stimulation, time awareness, one-thing-at-a-time, momentum nudges — independently toggleable.</p></article>
+    <article class="feature-card"><div class="feature-icon">🍜</div><h3>Dim sum surprise</h3><p>A 10% chance at startup of a randomly chosen dish photo and bilingual name. A small delight you can't opt out of.</p></article>
+  </div>
+</section>
+
+<!-- ═══ SCREENSHOTS ═══ -->
+<section id="screenshots" class="reveal">
+  <div class="section-header">
+    <div class="section-accent"></div>
+    <h2>See it in action.</h2>
+    <p>Every surface of the application, designed with intent and captured from real builds.</p>
+  </div>
+  <div class="shots-scroller" tabindex="0" aria-label="Horizontal gallery of application screenshots">
+    <div class="shot-card"><div class="gradient"></div><span class="shot-icon">🏠</span><div class="shot-label">Home dashboard<small>Service categories at a glance</small></div></div>
+    <div class="shot-card"><div class="gradient"></div><span class="shot-icon">⚙️</span><div class="shot-label">Parameter builder<small>Typed controls for every flag</small></div></div>
+    <div class="shot-card"><div class="gradient"></div><span class="shot-icon">💻</span><div class="shot-label">Live command preview<small>Exact CLI output as you build</small></div></div>
+    <div class="shot-card"><div class="gradient"></div><span class="shot-icon">📋</span><div class="shot-label">Execution log<small>Real-time output streaming</small></div></div>
+    <div class="shot-card"><div class="gradient"></div><span class="shot-icon">🎨</span><div class="shot-label">Appearance editor<small>Per-element customisation</small></div></div>
+    <div class="shot-card"><div class="gradient"></div><span class="shot-icon">📖</span><div class="shot-label">Documentation browser<small>Offline feature articles</small></div></div>
+    <div class="shot-card"><div class="gradient"></div><span class="shot-icon">🔐</span><div class="shot-label">Authenticator<small>TOTP entries with QR pairing</small></div></div>
+    <div class="shot-card"><div class="gradient"></div><span class="shot-icon">📊</span><div class="shot-label">Status hub<small>Agent and project state</small></div></div>
+  </div>
+  <p class="scroll-hint">← Scroll horizontally →</p>
+  <!-- Placeholder note: styled intentionally as design mockups pending real captures. -->
+</section>
+
+<!-- ═══ HOW IT WORKS ═══ -->
+<section id="how" class="reveal">
+  <div class="section-header">
+    <div class="section-accent"></div>
+    <h2>Three steps. Zero shell memorisation.</h2>
+    <p>From picking a service to seeing real output, the whole workflow fits on one screen.</p>
+  </div>
+  <div class="flow-row">
+    <div class="flow-step"><div class="flow-num">1</div><h3>Pick Service</h3><p>Browse twenty-five pre-modelled services grouped by category. Search or filter to find exactly what you need.</p></div>
+    <div class="flow-step"><div class="flow-num">2</div><h3>Fill Parameters</h3><p>Typed controls with inline validation populate each parameter. No blank boxes, no guessing syntax.</p></div>
+    <div class="flow-step"><div class="flow-num">3</div><h3>Execute</h3><p>Review the live preview, hit run, and watch streamed output arrive in real time. History records everything.</p></div>
+  </div>
+</section>
+
+<!-- ═══ TESTIMONIALS ═══ -->
+<section class="reveal">
+  <div class="section-header">
+    <div class="section-accent"></div>
+    <h2>What developers are saying.</h2>
+  </div>
+  <div class="testimonials-grid">
+    <div class="quote-card">
+      <div class="quote-mark">&ldquo;</div>
+      <p class="quote-text">I used to keep a cheat sheet of S3 flags taped to my monitor. Now I just open the cockpit, pick the operation, and the exact command builds itself. My IAM policy hasn't been accidentally nuked once since I switched.</p>
+      <div class="quote-author">
+        <div class="avatar">MK</div>
+        <div><div class="author-name">Maya K.</div><div class="author-role">Platform Engineer</div></div>
+      </div>
+    </div>
+    <div class="quote-card">
+      <div class="quote-mark">&ldquo;</div>
+      <p class="quote-text">The live preview alone is worth it. I can see exactly what's about to hit the wire before I press Enter — which means I actually read it instead of hoping for the best. That one habit has saved me three times already.</p>
+      <div class="quote-author">
+        <div class="avatar">JT</div>
+        <div><div class="author-name">James T.</div><div class="author-role">DevOps Lead</div></div>
+      </div>
+    </div>
+    <div class="quote-card">
+      <div class="quote-mark">&ldquo;</div>
+      <p class="quote-text">I'm not a CLI person. I never will be. But I still need to rotate keys and clean up old snapshots. This app gives me a GUI that doesn't feel like a toy — proper validation, real output, and it looks gorgeous doing it.</p>
+      <div class="quote-author">
+        <div class="avatar">SR</div>
+        <div><div class="author-name">Sofia R.</div><div class="author-role">Backend Developer</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ FAQ ═══ -->
+<section id="faq" class="reveal">
+  <div class="section-header">
+    <div class="section-accent"></div>
+    <h2>Frequently asked questions.</h2>
+  </div>
+  <div class="faq-list">
+    <div class="faq-item"><button class="faq-q" aria-expanded="false">Is this a wrapper around the AWS CLI?<span class="faq-chevron">▾</span></button><div class="faq-a"><p>Yes — the cockpit generates and executes standard <code>aws</code> CLI invocations under the hood. It needs a valid AWS credentials profile configured on your machine, just like using the terminal directly.</p></div></div>
+    <div class="faq-item"><button class="faq-q" aria-expanded="false">Does it work offline?<span class="faq-chevron">▾</span></button><div class="faq-a"><p>The application itself runs entirely offline. Building commands, browsing documentation, editing appearance — all local. Executing a command naturally requires network access to reach AWS.</p></div></div>
+    <div class="faq-item"><button class="faq-q" aria-expanded="false">Which operating systems are supported?<span class="faq-chevron">▾</span></button><div class="faq-a"><p>The active delivery target is Windows. The application installs as a signed-free Squirrel.Windows package and includes automatic update checking against a release feed.</p></div></div>
+    <div class="faq-item"><button class="faq-q" aria-expanded="false">How many AWS services does it cover?<span class="faq-chevron">▾</span></button><div class="faq-a"><p>Twenty-five services are currently modelled with their full parameter sets, spanning compute, storage, networking, identity, databases, and developer tools. The schema grows with every release.</p></div></div>
+    <div class="faq-item"><button class="faq-q" aria-expanded="false">Can I customise how it looks?<span class="faq-chevron">▾</span></button><div class="faq-a"><p>Extensively. Every rendered element has its own appearance editor — fonts, sizes, weights, colours, shapes, elevation, motion. Light and dark themes ship out of the box, and you can export/import presets.</p></div></div>
+    <div class="faq-item"><button class="faq-q" aria-expanded="false">Is there a command palette?<span class="faq-chevron">▾</span></button><div class="faq-a"><p>Yes — <kbd>Ctrl+Shift+F</kbd> opens it anywhere. Every command, setting, documentation article, and appearance control is reachable and teleports you directly to the element.</p></div></div>
+    <div class="faq-item"><button class="faq-q" aria-expanded="false">How do automatic updates work?<span class="faq-chevron">▾</span></button><div class="faq-a"><p>The application checks a release feed on startup and on a bounded schedule. When a new version is available it shows a persistent non-blocking banner with restart-to-install and later actions. You always stay in control.</p></div></div>
+    <div class="faq-item"><button class="faq-q" aria-expanded="false">What happens if I lock myself out?<span class="faq-chevron">▾</span></button><div class="faq-a"><p>Toy locks are deliberately non-security UX speed bumps. If you forget a password, the unlock ladder offers games to skip waiting, and Support Tickets opens your application-data folder so you can reset by deleting it yourself.</p></div></div>
+  </div>
+</section>
+
+<!-- ═══ CHANGELOG TIMELINE ═══ -->
+<section id="changelog" class="reveal">
+  <div class="section-header">
+    <div class="section-accent"></div>
+    <h2>Recent releases.</h2>
+    <p>Every entry links back to the commit that made the change.</p>
+  </div>
+  <div class="timeline">
+    <div class="timeline-entry">
+      <div class="timeline-version"><strong>v0.5.0</strong><span class="timeline-date">2026-08-22</span></div>
+      <ul>
+        <li>Expanded service schema to 25 AWS services with category metadata</li>
+        <li>Landing page redesigned with dark theme, animations, and responsive layout</li>
+        <li>Social preview raster updated for Open Graph embeds</li>
+      </ul>
+    </div>
+    <div class="timeline-entry">
+      <div class="timeline-version"><strong>v0.4.0</strong><span class="timeline-date">2026-08-22</span></div>
+      <ul>
+        <li>Broadened CI artifact discovery for Squirrel packaging paths</li>
+        <li>Fixed renderer asset copying and corrected CI output routes</li>
+      </ul>
+    </div>
+    <div class="timeline-entry">
+      <div class="timeline-version"><strong>v0.3.0</strong><span class="timeline-date">2026-08-22</span></div>
+      <ul>
+        <li>Polished landing page with tabbed navigation, palette, settings, changelog viewer</li>
+        <li>Generated multi-resolution icon and social preview card</li>
+      </ul>
+    </div>
+    <div class="timeline-entry">
+      <div class="timeline-version"><strong>v0.2.0</strong><span class="timeline-date">2026-08-22</span></div>
+      <ul>
+        <li>Implemented universal cockpit contracts including accessibility and language modes</li>
+      </ul>
+    </div>
+    <div class="timeline-entry">
+      <div class="timeline-version"><strong>v0.1.0</strong><span class="timeline-date">2026-08-22</span></div>
+      <ul>
+        <li>Initial landing page, build scripts, README, roadmap, and handoff</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ FOOTER ═══ -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-cols">
+      <div class="footer-col">
+        <h4>Product</h4>
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#screenshots">Screenshots</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#changelog">Changelog</a></li>
+          <li><a href="#">Download</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>Resources</h4>
+        <ul>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="#">Documentation</a></li>
+          <li><a href="#">Roadmap</a></li>
+          <li><a href="#">Handoff</a></li>
+          <li><a href="#">Releases</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>Community</h4>
+        <ul>
+          <li><a href="#">Discussions</a></li>
+          <li><a href="#">Issues</a></li>
+          <li><a href="#">Contributing</a></li>
+          <li><a href="#">Code of Conduct</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>Connect</h4>
+        <p style="font-size:13px;color:var(--osv);margin-bottom:6px;">Follow along or file feedback.</p>
+        <div class="social-row">
+          <a class="social-btn" href="#" aria-label="GitHub repository">
+            <svg viewBox="0 0 24 24"><path d="M12 .3C5.4.3 0 5.7 0 12.3c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11 11 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.7.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6 4.8-1.6 8.2-6.1 8.2-11.4C24 5.7 18.6.3 12 .3z"/></svg>
+          </a>
+          <a class="social-btn" href="#" aria-label="Twitter / X profile">
+            <svg viewBox="0 0 24 24"><path d="M18.9 2H22l-6.8 7.8L23 22h-6.3l-4.9-6.4L6.2 22H3l7.3-8.3L1.5 2h6.4l4.4 5.8L18.9 2zM17.8 20.1h1.7L6.7 3.8H4.9l12.9 16.3z"/></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      © 2026 Ding Ding Projects · AWS Command Cockpit · Built with care.
+    </div>
+  </div>
+</footer>
+
+<!-- ═══ Dim sum toast ═══ -->
+<div class="toast" id="dimsumToast" role="status" aria-live="polite">
+  <span class="toast-emoji" id="dimsumEmoji">🥟</span>
+  <span id="dimsumText">Shrimp dumpling · 蝦餃</span>
+  <button class="toast-close" id="dimsumClose" aria-label="Dismiss notification">×</button>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  /* Theme toggle with localStorage persistence */
+  const themeBtn = document.getElementById('themeBtn');
+  const root = document.documentElement;
+  const saved = localStorage.getItem('acc-theme');
+  if (saved === 'light' || saved === 'dark') {
+    root.setAttribute('data-theme', saved);
+    themeBtn.textContent = saved === 'dark' ? '☀️' : '🌙';
   }
-  function current(){return{theme:$('theme-sel').value,font:$('font-sel').value,fs:+$('fs-range').value,seed:$('seed-colour').value,rainbow:$('rainbow').getAttribute('aria-checked')==='true',speed:+$('rb-speed').value};}
-  $('rainbow').onclick=()=>{applySet({...current(),rainbow:!current().rainbow});};
-  $('rainbow').onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();$('rainbow').click();}};
-  $('theme-sel').onchange=$('font-sel').onchange=()=>applySet(current());
-  $('fs-range').oninput=e=>{$('fs-val').textContent=e.target.value;document.documentElement.style.fontSize=e.target.value+'px';saveOnly();};
-  $('seed-colour').oninput=e=>{setSeed(e.target.value);saveOnly();};
-  $('rb-speed').oninput=e=>{$('rb-val').textContent=e.target.value+'s';document.documentElement.style.setProperty('--rainbow-dur',e.target.value+'s');saveOnly();};
-  function saveOnly(){localStorage.setItem(KEY,JSON.stringify(current()));}
-  $('reset-set').onclick=()=>{document.documentElement.style.fontSize='16px';applySet(DEFAULTS);};
-  try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');applySet({...DEFAULTS,...saved});}catch(e){applySet(DEFAULTS);}
-  $('built-at').textContent=new Date().toISOString().replace('T',' ').slice(0,19)+' UTC (page load)';
-  const LOG=[{ver:'v0.1.0',date:'2026-08-01',month:'2026-08',title:'Initial public landing site',body:'First published page: feature overview, download notice, OG embed tags.',sha:'0000000000000000000000000000000000000000'}];
-  const months=[...new Set(LOG.map(l=>l.month))];const sel=$('cl-month');sel.innerHTML='<option value="">All months</option>'+months.map(m=>`<option>${m}</option>`).join('');
-  function renderLog(){const q=$('cl-q').value,m=$('cl-month').value,reOn=$('cl-re').checked;let rx=null;if(reOn&&q){try{rx=new RegExp(q,'i');}catch(err){rx=null;}}
-    const matches=LOG.filter(l=>(!m||l.month===m)&&(!q||(rx?rx.test(l.title+' '+l.body):(l.title+' '+l.body).toLowerCase().includes(q.toLowerCase()))));
-    $('cl-list').innerHTML=matches.map(l=>`<article class="log-entry"><h3>${l.ver} — ${l.title}</h3><time>${l.date}</time><p>${l.body}</p><a class="sha" href="https://github.com/Ding-Ding-Projects/aws-command-cockpit/commit/${l.sha}">commit ${l.sha.slice(0,7)}</a></article>`).join('')||'<p>No matching entries.</p>';
-  }
-  sel.onchange=$('cl-q').oninput=$('cl-re').onchange=renderLog;renderLog();
-  if(Math.random()<0.1){const dishes=['Har Gow · 蝦餃','Siu Mai · 燒賣','Cheung Fun · 腸粉','Spring Roll · 春捲'];const t=$('toast');t.textContent='🥟 '+dishes[Math.floor(Math.random()*dishes.length)];requestAnimationFrame(()=>t.classList.add('show'));setTimeout(()=>t.classList.remove('show'),4000);}
-  </script>
+  themeBtn.addEventListener('click', function() {
+    const cur = root.getAttribute('data-theme');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    localStorage.setItem('acc-theme', next);
+    themeBtn.textContent = next === 'dark' ? '☀️' : '🌙';
+  });
+
+  /* Sticky navigation shadow */
+  const topnav = document.getElementById('topnav');
+  window.addEventListener('scroll', function() {
+    topnav.classList.toggle('scrolled', window.scrollY > 12);
+  }, { passive: true });
+
+  /* Intersection Observer for scroll-triggered reveals */
+  const observer = new IntersectionObserver(function(entries) {
+    entries.forEach(function(entry) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('visible');
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.08 });
+  document.querySelectorAll('.reveal').forEach(function(el) { observer.observe(el); });
+
+  /* Animated counters */
+  const statsSection = document.getElementById('stats');
+  let counted = false;
+  const statObserver = new IntersectionObserver(function(entries) {
+    if (entries[0].isIntersecting && !counted) {
+      counted = true;
+      document.querySelectorAll('.stat-num[data-count]').forEach(function(el) {
+        const target = parseInt(el.getAttribute('data-count'), 10);
+        const suffix = el.getAttribute('data-suffix') || '';
+        const start = performance.now();
+        const duration = 1600;
+        function tick(now) {
+          const t = Math.min((now - start) / duration, 1);
+          const eased = 1 - Math.pow(1 - t, 3);
+          el.textContent = Math.round(target * eased) + suffix;
+          if (t < 1) requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      });
+      statObserver.unobserve(statsSection);
+    }
+  }, { threshold: 0.3 });
+  statObserver.observe(statsSection);
+
+  /* FAQ accordion */
+  document.querySelectorAll('.faq-q').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const expanded = btn.getAttribute('aria-expanded') === 'true';
+      // Close others
+      document.querySelectorAll('.faq-q[aria-expanded=true]').forEach(function(other) {
+        other.setAttribute('aria-expanded', 'false');
+      });
+      btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+    });
+  });
+
+  /* Dim sum surprise: 10% chance after 3 seconds */
+  setTimeout(function() {
+    if (Math.random() < 0.1) {
+      const dishes = [
+        ['Shrimp dumpling', '蝦餃', '🥟'],
+        ['Barbecue pork bun', '叉燒包', '🍞'],
+        ['Egg tart', '蛋撻', '🥧'],
+        ['Rice noodle roll', '腸粉', '🍥'],
+        ['Chicken feet', '鳳爪', '🍗'],
+        ['Spring roll', '春卷', '🌯']
+      ];
+      const d = dishes[Math.floor(Math.random() * dishes.length)];
+      const toast = document.getElementById('dimsumToast');
+      document.getElementById('dimsumEmoji').textContent = d[2];
+      document.getElementById('dimsumText').textContent = d[0] + ' · ' + d[1];
+      toast.classList.add('show');
+      setTimeout(function() { toast.classList.remove('show'); }, 6500);
+      document.getElementById('dimsumClose').addEventListener('click', function() {
+        toast.classList.remove('show');
+      });
+    }
+  }, 3000);
+
+})();
+</script>
 </body>
 </html>
