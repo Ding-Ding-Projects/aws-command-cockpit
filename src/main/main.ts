@@ -134,13 +134,33 @@ ipcMain.handle('execute-command', async (_e, req: ExecutionRequest): Promise<Exe
   const args = ['--output', 'json'];
   const values = req.values ?? {};
   const selectedProfile = typeof values.profile === 'string' && values.profile.trim() ? values.profile.trim() : process.env.AWS_PROFILE;
+  const selectedRegion = typeof values.region === 'string' && values.region.trim() ? values.region.trim() : undefined;
   if (selectedProfile) args.push('--profile', selectedProfile);
+  if (selectedRegion) args.push('--region', selectedRegion);
+
+  // Cockpit-owned execution controls are translated here so command cards remain
+  // focused on their native AWS parameters.
+  if (!spec.fields.some(field => field.id === 'dryRun') && spec.destructive && values.dryRun === true) {
+    args.push('--dry-run');
+  }
+  if (typeof values.query === 'string' && values.query.trim()) args.push('--query', values.query.trim());
+  if (!values.autoPaginate) args.push('--no-auto-paginate');
+
+  const pageSize = Number(values.pageSize);
+  if (Number.isFinite(pageSize) && pageSize > 0) {
+    const nativeSizeField = spec.fields.find(field => ['maxItems', 'maxResults', 'limit'].includes(field.id));
+    if (nativeSizeField && values[nativeSizeField.id] === undefined) args.push(nativeSizeField.cli, String(Math.trunc(pageSize)));
+    else if (!nativeSizeField) args.push('--max-items', String(Math.trunc(pageSize)));
+  }
+  if (typeof values.startingToken === 'string' && values.startingToken.trim()) {
+    args.push('--starting-token', values.startingToken.trim());
+  }
+
   for (const field of spec.fields) {
     if (field.id === 'region') continue;
     appendCommandValue(args, field, values[field.id]);
   }
-  const selectedRegion = typeof values.region === 'string' && values.region ? values.region : undefined;
-  if (selectedRegion) args.push('--region', selectedRegion);
+
   const startedAt = new Date().toISOString();
   const startMs = Date.now();
   return new Promise<ExecutionResult>((resolve, reject) => {
@@ -151,7 +171,7 @@ ipcMain.handle('execute-command', async (_e, req: ExecutionRequest): Promise<Exe
     proc.stderr?.on('data', (d: Buffer) => { stderr += d.toString(); });
     proc.on('error', (err) => { reject(err); });
     proc.on('close', (code) => {
-      resolve({
+      const result: ExecutionResult = {
         id: randomUUID(),
         commandLine: ['aws', ...args],
         exitCode: code ?? -1,
@@ -159,7 +179,12 @@ ipcMain.handle('execute-command', async (_e, req: ExecutionRequest): Promise<Exe
         stderr,
         startedAt,
         durationMs: Date.now() - startMs,
-      });
+        context: {
+          profile: selectedProfile ?? 'default',
+          region: selectedRegion ?? process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION ?? 'us-east-1',
+        },
+      };
+      resolve(result);
     });
   });
 });

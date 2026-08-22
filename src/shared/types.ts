@@ -42,6 +42,10 @@ export interface ExecutionResult {
   stderr: string;
   startedAt: string;
   durationMs: number;
+  context: {
+    profile: string;
+    region: string;
+  };
 }
 
 export interface ProfileRecord {
