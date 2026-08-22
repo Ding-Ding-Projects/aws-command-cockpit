@@ -1,0 +1,76 @@
+{
+  "name": "aws-command-cockpit",
+  "productName": "AWS Command Cockpit",
+  "version": "0.1.0",
+  "description": "A Material Design 3 desktop cockpit that turns the entire AWS CLI into fully interactive GUI controls.",
+  "author": "Claude Fable 5 <noreply@anthropic.com>",
+  "license": "MIT",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "clean": "node scripts/clean.mjs",
+    "build:ts": "tsc -p tsconfig.json",
+    "build": "npm run clean && npm run build:ts",
+    "prestart": "node scripts/ensure-electron-binary.mjs",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win squirrel --publish never"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "@types/qrcode": "1.5.5",
+    "electron": "39.8.10",
+    "electron-builder": "26.15.3",
+    "electron-builder-squirrel-windows": "26.15.3",
+    "typescript": "5.8.3"
+  },
+  "dependencies": {
+    "electron-squirrel-startup": "1.0.1",
+    "qrcode": "1.5.4"
+  },
+  "allowScripts": {
+    "electron@39.8.10": true,
+    "electron-winstaller@5.4.0": true
+  },
+  "build": {
+    "appId": "projects.dingding.awscommandcockpit",
+    "productName": "AWS Command Cockpit",
+    "asar": true,
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json",
+      "LICENSE"
+    ],
+    "extraResources": [
+      {
+        "from": "build/aws-cli",
+        "to": "aws-cli",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "squirrel",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "forceCodeSigning": false,
+      "signExecutable": false,
+      "signAndEditExecutable": false
+    },
+    "squirrelWindows": {
+      "name": "AWSCommandCockpit",
+      "artifactName": "AWSCommandCockpit-Setup.${ext}",
+      "iconUrl": "https://raw.githubusercontent.com/Ding-Ding-Projects/aws-command-cockpit/feature/aws-command-cockpit-v1/build/icon.ico",
+      "msi": false
+    }
+  }
+}
