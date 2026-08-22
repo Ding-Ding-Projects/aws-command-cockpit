@@ -5,7 +5,15 @@ import { spawn as nodeSpawn } from 'child_process';
 import { randomUUID } from 'crypto';
 import type { AppSettings, ExecutionRequest, ExecutionResult, ProfileRecord, HistoryRecord, CommandValues } from '../shared/types';
 import { AWS_COMMAND_SPECS } from '../shared/aws-command-schema';
-import type { AwsCommandSpec } from '../shared/aws-command-schema';
+import type { AwsCommandSpec, AwsCommandField } from '../shared/aws-command-schema';
+import { AWS_SERVICE_CATEGORIES } from '../shared/aws-command-schema';
+
+export interface RuntimeStatus {
+  readonly activeProfile: string;
+  readonly region: string;
+  readonly connection: 'connected' | 'offline' | 'unknown';
+  readonly version: string;
+}
 
 const APP_DATA_DIR = path.join(app.getPath('userData'), 'aws-command-cockpit');
 const SETTINGS_FILE = path.join(APP_DATA_DIR, 'settings.json');
@@ -95,13 +103,44 @@ app.on('window-all-closed', () => {
 });
 
 ipcMain.handle('get-specs', () => AWS_COMMAND_SPECS);
+ipcMain.handle('get-categories', () => AWS_SERVICE_CATEGORIES);
+ipcMain.handle('get-runtime-status', (): RuntimeStatus => ({
+  activeProfile: process.env.AWS_PROFILE ?? 'default',
+  region: process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION ?? 'us-east-1',
+  connection: process.env.AWS_PROFILE ? 'connected' : 'unknown',
+  version: app.getVersion(),
+}));
 ipcMain.handle('get-settings', (): AppSettings => readJson<AppSettings>(SETTINGS_FILE) ?? DEFAULT_SETTINGS);
 ipcMain.handle('save-settings', (_e, s: AppSettings) => writeJson(SETTINGS_FILE, s));
+
+function appendCommandValue(args: string[], field: AwsCommandField, value: unknown): void {
+  if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) return;
+  if (!field.cli) {
+    if (field.id === 'source') args.push(value as string);
+    else if (field.id === 'destination') args.push(value as string);
+    return;
+  }
+  if (field.control === 'switch') {
+    if (Boolean(value)) args.push(field.cli);
+    return;
+  }
+  if (Array.isArray(value)) args.push(field.cli, ...value.map(String));
+  else args.push(field.cli, String(value));
+}
 
 ipcMain.handle('execute-command', async (_e, req: ExecutionRequest): Promise<ExecutionResult> => {
   const spec = AWS_COMMAND_SPECS.find(s => s.id === req.specId);
   if (!spec) throw new Error(`Unknown command spec: ${req.specId}`);
   const args = ['--output', 'json'];
+  const values = req.values ?? {};
+  const selectedProfile = typeof values.profile === 'string' && values.profile.trim() ? values.profile.trim() : process.env.AWS_PROFILE;
+  if (selectedProfile) args.push('--profile', selectedProfile);
+  for (const field of spec.fields) {
+    if (field.id === 'region') continue;
+    appendCommandValue(args, field, values[field.id]);
+  }
+  const selectedRegion = typeof values.region === 'string' && values.region ? values.region : undefined;
+  if (selectedRegion) args.push('--region', selectedRegion);
   const startedAt = new Date().toISOString();
   const startMs = Date.now();
   return new Promise<ExecutionResult>((resolve, reject) => {
