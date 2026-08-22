@@ -13,7 +13,7 @@
     "prestart": "node scripts/ensure-electron-binary.mjs",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --win squirrel --publish never",
-    "build:assets": "node scripts/copy-assets.mjs"
+    "build:assets": "node scripts/copy-assets.mjs && npx esbuild src/renderer/renderer.ts --bundle --format=iife --outfile=dist/renderer/renderer.js --platform=browser --target=es2022"
   },
   "devDependencies": {
     "@types/node": "22.15.30",
@@ -21,6 +21,7 @@
     "electron": "39.8.10",
     "electron-builder": "26.15.3",
     "electron-builder-squirrel-windows": "26.15.3",
+    "esbuild": "^0.28.2",
     "typescript": "5.8.3"
   },
   "dependencies": {
