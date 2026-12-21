@@ -149,3 +149,8 @@ Source lives in [`site/index.html`](site/index.html).
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Feature conditions
+
+Each feature the software ships is protected by its own condition in `LICENSE`. No one may modify,
+remove, disable or bypass a protected feature without written permission.
